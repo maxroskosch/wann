@@ -1,0 +1,17 @@
+/** Eine Karten-Einheit: Land, Großregion oder Bundesland/Provinz. Felder kurz gehalten (Datei-Größe). */
+export type Unit = {
+  id: string;
+  iso: string; // Land (ISO3)
+  k: "c" | "r" | "a"; // country | region | admin1
+  n: string; // Name
+  c: string; // Landesname (de)
+  pl: string | null; // Referenzort
+  la: number;
+  lo: number;
+  t: number[]; // Tageshöchsttemperatur °C je Monat
+  r: number[]; // Niederschlag mm je Monat
+  d: number[]; // Regentage (>= 1 mm) je Monat
+  s: (number | null)[]; // Sonnenstunden pro Tag
+  w: number[] | null; // Wassertemperatur °C (null = kein Meer in der Nähe)
+  src: [string, number] | null; // Messstation (Name, Entfernung km), sonst Modell (NASA POWER)
+};

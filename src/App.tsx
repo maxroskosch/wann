@@ -1,80 +1,110 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import WorldMap from "./components/WorldMap";
 import ClimateChart from "./components/ClimateChart";
 import PrefsPanel from "./components/PrefsPanel";
-import { DESTS, DEST_BY_ID } from "./data/climate";
+import DateSlider from "./components/DateSlider";
+import type { Unit } from "./data/types";
 import {
-  DEFAULT_PREFS, MONTHS, MONTHS_LONG, PRESETS, RATING_LABEL, monthRanges, monthScore, rate,
-  type Prefs, type Rating,
+  DEFAULT_PREFS, MONTHS, MONTHS_LONG, PRESETS, RATING_LABEL, dayLabel, dayToPos, monthMidDay, monthRanges,
+  rate, samePrefs, score, valuesAt, type Prefs, type Rating, type Values,
 } from "./lib/score";
 
-const STORE_KEY = "wann.prefs.v1";
+const STORE_KEY = "wann.prefs.v2";
 
 function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
-  } catch { /* privater Modus o.ä. */ }
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && p.w) return { ...DEFAULT_PREFS, ...p, w: { ...DEFAULT_PREFS.w, ...p.w } };
+    }
+  } catch { /* privater Modus */ }
   return DEFAULT_PREFS;
+}
+
+function todayDoy() {
+  const n = new Date();
+  return Math.min(364, Math.floor((+n - +new Date(n.getFullYear(), 0, 1)) / 864e5));
 }
 
 function readUrl() {
   const q = new URLSearchParams(location.search);
+  const t = q.get("t");
   const m = Number(q.get("m"));
-  const d = q.get("d");
-  return { month: m >= 1 && m <= 12 ? m - 1 : new Date().getMonth(), dest: d && DEST_BY_ID[d] ? d : null };
+  const day = t != null && +t >= 0 && +t <= 364 ? +t : m >= 1 && m <= 12 ? monthMidDay(m - 1) : todayDoy();
+  return { day, dest: q.get("d") };
 }
 
+const fmt = (v: number | null | undefined, d = 0) => (v == null ? "–" : v.toFixed(d).replace(".", ","));
+
 export default function App() {
-  const init = readUrl();
-  const [month, setMonth] = useState(init.month);
+  const init = useMemo(readUrl, []);
+  const [data, setData] = useState<{ units: Unit[]; topo: any } | null>(null);
+  const [error, setError] = useState(false);
+  const [day, setDay] = useState(init.day);
   const [selected, setSelected] = useState<string | null>(init.dest);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [showPrefs, setShowPrefs] = useState(false);
   const [expanded, setExpanded] = useState(!!init.dest);
   const [query, setQuery] = useState("");
-  const monthBar = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    Promise.all([fetch("/data/units.json").then((r) => r.json()), fetch("/data/units.topo.json").then((r) => r.json())])
+      .then(([units, topo]) => setData({ units, topo }))
+      .catch(() => setError(true));
+  }, []);
   useEffect(() => { try { localStorage.setItem(STORE_KEY, JSON.stringify(prefs)); } catch { /* egal */ } }, [prefs]);
   useEffect(() => {
     const q = new URLSearchParams();
-    q.set("m", String(month + 1));
+    q.set("t", String(day));
     if (selected) q.set("d", selected);
     history.replaceState(null, "", `?${q}`);
-  }, [month, selected]);
-  useEffect(() => {
-    monthBar.current?.querySelector(".on")?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-  }, [month]);
+  }, [day, selected]);
 
-  const scores = useMemo(() => {
-    const s: Record<string, number[]> = {};
-    for (const d of DESTS) s[d.id] = d.tmax.map((_, m) => monthScore(d, m, prefs));
-    return s;
-  }, [prefs]);
+  const byId = useMemo(() => Object.fromEntries((data?.units ?? []).map((u) => [u.id, u])), [data]);
+  const pos = dayToPos(day);
+
+  const scored = useMemo(() => {
+    const out: Record<string, { v: Values; s: number }> = {};
+    for (const u of data?.units ?? []) {
+      const v = valuesAt(u, pos);
+      out[u.id] = { v, s: score(v, prefs) };
+    }
+    return out;
+  }, [data, pos, prefs]);
 
   const ratings = useMemo(() => {
     const r: Record<string, Rating> = {};
-    for (const d of DESTS) r[d.id] = rate(scores[d.id][month]);
+    for (const id in scored) r[id] = rate(scored[id].s);
     return r;
-  }, [scores, month]);
-
-  const ranking = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return DESTS
-      .filter((d) => !q || d.name.toLowerCase().includes(q) || d.place.toLowerCase().includes(q))
-      .map((d) => ({ d, s: scores[d.id][month] }))
-      .sort((a, b) => b.s - a.s);
-  }, [scores, month, query]);
+  }, [scored]);
 
   const counts = useMemo(() => {
     const c = { best: 0, good: 0, bad: 0 };
-    Object.values(ratings).forEach((r) => c[r]++);
+    for (const id in ratings) c[ratings[id]]++;
     return c;
   }, [ratings]);
 
+  const ranking = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (data?.units ?? [])
+      .filter((u) => !q || u.n.toLowerCase().includes(q) || u.c.toLowerCase().includes(q) || (u.pl ?? "").toLowerCase().includes(q))
+      .map((u) => ({ u, ...scored[u.id] }))
+      .sort((a, b) => b.s - a.s);
+  }, [data, scored, query]);
+
   const select = (id: string | null) => { setSelected(id); if (id) setExpanded(true); };
-  const dest = selected ? DEST_BY_ID[selected] : null;
-  const preset = PRESETS.find((p) => JSON.stringify(p.prefs) === JSON.stringify(prefs));
+  const unit = selected ? byId[selected] : null;
+  const preset = PRESETS.find((p) => samePrefs(p.prefs, prefs));
+
+  // Jahresverlauf der Bewertung für die gewählte Einheit als Farbverlauf unter dem Schieber
+  const strip = useMemo(() => {
+    if (!unit) return undefined;
+    return Array.from({ length: 49 }, (_, i) => {
+      const p = (i / 48) * 12;
+      return `var(--${rate(score(valuesAt(unit, p), prefs))})`;
+    });
+  }, [unit, prefs]);
 
   return (
     <div className="app">
@@ -85,19 +115,19 @@ export default function App() {
         </div>
         <button className="prefs-btn" onClick={() => setShowPrefs(true)}>
           <span aria-hidden>{preset?.emoji ?? "⚙️"}</span>
-          <span>{preset?.label ?? "Eigene"}</span>
-          <span className="meta">{prefs.tMin}–{prefs.tMax}° · ≤{prefs.rainMax}mm</span>
+          <span>{preset?.label ?? "Eigenes Profil"}</span>
+          <span className="meta">{prefs.tMin}–{prefs.tMax}°C</span>
         </button>
       </header>
 
-      <nav className="months" ref={monthBar} aria-label="Reisemonat">
-        {MONTHS.map((m, i) => (
-          <button key={m} className={`month${i === month ? " on" : ""}`} onClick={() => setMonth(i)}>{m}</button>
-        ))}
-      </nav>
+      <DateSlider day={day} onChange={setDay} strip={strip} />
 
       <main className="stage">
-        <WorldMap ratings={ratings} selected={selected} onSelect={select} />
+        {data ? (
+          <WorldMap topo={data.topo} units={data.units} ratings={ratings} selected={selected} onSelect={select} />
+        ) : (
+          <div className="loading">{error ? "Daten konnten nicht geladen werden." : "Karte wird geladen …"}</div>
+        )}
         <div className="legend" aria-label="Legende">
           <span><i className="sw best" />Beste <b>{counts.best}</b></span>
           <span><i className="sw good" />Gut <b>{counts.good}</b></span>
@@ -106,45 +136,37 @@ export default function App() {
       </main>
 
       <aside className={`panel${expanded ? " open" : ""}`}>
-        <button className="handle" onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Einklappen" : "Ausklappen"}>
-          <span />
-        </button>
-
-        {dest ? (
-          <DestDetail
-            key={dest.id}
-            id={dest.id}
-            month={month}
-            prefs={prefs}
-            scores={scores[dest.id]}
-            onMonth={setMonth}
-            onBack={() => setSelected(null)}
-            onSelect={select}
-          />
+        <button className="handle" onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Einklappen" : "Ausklappen"}><span /></button>
+        {unit ? (
+          <Detail key={unit.id} u={unit} day={day} prefs={prefs} v={scored[unit.id].v} s={scored[unit.id].s}
+            onDay={setDay} onBack={() => setSelected(null)} />
         ) : (
           <div className="ranking">
             <div className="rank-head" onClick={() => setExpanded(true)}>
-              <h2>Top-Ziele im {MONTHS_LONG[month]}</h2>
-              <p>{counts.best} Ziele mit bester Reisezeit für dein Profil</p>
+              <h2>Top-Ziele am {dayLabel(day)}</h2>
+              <p>{counts.best} Regionen mit bester Reisezeit für dein Profil</p>
             </div>
-            <input className="search" type="search" placeholder="Land oder Region suchen …" value={query}
+            <input className="search" type="search" placeholder="Land, Region oder Ort suchen …" value={query}
               onFocus={() => setExpanded(true)} onChange={(e) => setQuery(e.target.value)} />
             <ol className="list">
-              {ranking.slice(0, query ? 60 : 40).map(({ d, s }, i) => (
-                <li key={d.id}>
-                  <button onClick={() => select(d.id)}>
+              {ranking.slice(0, 60).map(({ u, v, s }, i) => (
+                <li key={u.id}>
+                  <button onClick={() => select(u.id)}>
                     <span className="rank">{i + 1}</span>
                     <span className="nm">
-                      <b>{d.name}</b>
-                      <small>{d.parent ? `${DEST_BY_ID[d.parent].name} · ` : ""}{d.place}</small>
+                      <b>{u.n}</b>
+                      <small>{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ?? ""}</small>
                     </span>
-                    <span className="vals">{d.tmax[month]}° · {d.rain[month]}mm</span>
+                    <span className="vals">{fmt(v.t)}° · {fmt(v.d)} RT{v.w != null ? ` · ${fmt(v.w)}° 🌊` : ""}</span>
                     <span className={`pill ${rate(s)}`}>{Math.round(s * 100)}</span>
                   </button>
                 </li>
               ))}
             </ol>
-            <p className="foot">Klimadaten: langjährige Mittelwerte eines Referenzorts je Ziel (MVP Näherung). Wetter im Einzeljahr kann abweichen.</p>
+            <p className="foot">
+              Daten: Messstationen via Meteostat (CC BY-NC 4.0), ergänzt durch NASA POWER (Tageswerte 2005 bis 2024),
+              Wassertemperatur NOAA OISST (1991 bis 2020). RT = Regentage mit mindestens 1 mm.
+            </p>
           </div>
         )}
       </aside>
@@ -154,60 +176,69 @@ export default function App() {
   );
 }
 
-function DestDetail({ id, month, prefs, scores, onMonth, onBack, onSelect }: {
-  id: string; month: number; prefs: Prefs; scores: number[];
-  onMonth: (m: number) => void; onBack: () => void; onSelect: (id: string) => void;
+function Detail({ u, day, prefs, v, s, onDay, onBack }: {
+  u: Unit; day: number; prefs: Prefs; v: Values; s: number; onDay: (d: number) => void; onBack: () => void;
 }) {
-  const d = DEST_BY_ID[id];
-  const r = scores.map(rate);
-  const best = monthRanges(r.map((x) => x === "best"));
-  const good = monthRanges(r.map((x) => x === "good"));
-  const children = DESTS.filter((x) => x.parent === id);
-  const parent = d.parent ? DEST_BY_ID[d.parent] : null;
-  const cur = r[month];
+  const monthly = MONTHS.map((_, m) => rate(score(valuesAt(u, m + 0.5), prefs)));
+  const pos = dayToPos(day);
+  const cur = rate(s);
+  const rows: [string, (m: number) => string][] = [
+    ["Luft °C", (m) => fmt(u.t[m])],
+    ["Regen mm", (m) => fmt(u.r[m])],
+    ["Regentage", (m) => fmt(u.d[m])],
+    ["Sonne h", (m) => fmt(u.s[m], 1)],
+    ...(u.w ? [["Wasser °C", (m: number) => fmt(u.w![m])] as [string, (m: number) => string]] : []),
+  ];
+  const m0 = Math.min(11, Math.floor(pos));
 
   return (
     <div className="detail">
       <div className="detail-head">
         <button className="ghost back" onClick={onBack}>← Übersicht</button>
-        <h2>{d.name}</h2>
-        <p className="sub">{parent ? `${parent.name} · ` : ""}Referenzort {d.place}</p>
+        <h2>{u.n}</h2>
+        <p className="sub">{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ? `Referenzort ${u.pl}` : "Gebietsmitte"}</p>
       </div>
 
       <div className={`verdict ${cur}`}>
-        <span className="v-label">{MONTHS_LONG[month]}: {RATING_LABEL[cur]}</span>
-        <span className="v-vals">{d.tmax[month]}°C tagsüber · {d.rain[month]} mm Regen</span>
+        <span className="v-label">{dayLabel(day)}: {RATING_LABEL[cur]} <small>({Math.round(s * 100)})</small></span>
+        <div className="v-grid">
+          <span><b>{fmt(v.t)}°</b>Luft</span>
+          <span><b>{fmt(v.d)}</b>Regentage</span>
+          <span><b>{fmt(v.r)}</b>mm</span>
+          <span><b>{fmt(v.s, 1)}h</b>Sonne</span>
+          <span><b>{v.w == null ? "–" : `${fmt(v.w)}°`}</b>Wasser</span>
+        </div>
       </div>
 
       <div className="strip" role="list" aria-label="Bewertung pro Monat">
         {MONTHS.map((m, i) => (
-          <button key={m} role="listitem" className={`cell ${r[i]}${i === month ? " cur" : ""}`} onClick={() => onMonth(i)}
-            aria-label={`${MONTHS_LONG[i]}: ${RATING_LABEL[r[i]]}`}>
+          <button key={m} role="listitem" className={`cell ${monthly[i]}${i === m0 ? " cur" : ""}`}
+            onClick={() => onDay(monthMidDay(i))} aria-label={`${MONTHS_LONG[i]}: ${RATING_LABEL[monthly[i]]}`}>
             <span>{m}</span>
           </button>
         ))}
       </div>
 
       <dl className="summary">
-        <div><dt><i className="sw best" />Beste Reisezeit</dt><dd>{best}</dd></div>
-        <div><dt><i className="sw good" />Gute Reisezeit</dt><dd>{good}</dd></div>
+        <div><dt><i className="sw best" />Beste Reisezeit</dt><dd>{monthRanges(monthly.map((x) => x === "best"))}</dd></div>
+        <div><dt><i className="sw good" />Gute Reisezeit</dt><dd>{monthRanges(monthly.map((x) => x === "good"))}</dd></div>
       </dl>
 
-      <ClimateChart tmax={d.tmax} rain={d.rain} prefs={prefs} month={month} onMonth={onMonth} />
-      <p className="hint">Grünes Band: deine Wunschtemperatur. Gestrichelt: deine Regengrenze.</p>
+      <ClimateChart tmax={u.t} rain={u.r} water={u.w} prefs={prefs} pos={pos} onMonth={(m) => onDay(monthMidDay(m))} />
+      <p className="hint">Grünes Band: deine Wunschtemperatur. Gestrichelt: deine Regengrenze. Senkrechte Linie: gewähltes Datum.</p>
 
-      {(children.length > 0 || parent) && (
-        <div className="related">
-          <h3>{parent ? "Zum Land" : "Regionen mit eigenem Klima"}</h3>
-          <div className="chips">
-            {(parent ? [parent] : children).map((c) => (
-              <button key={c.id} className={`chip rated ${rate(monthScore(c, month, prefs))}`} onClick={() => onSelect(c.id)}>
-                {c.name}
-              </button>
+      <h3>Klimatabelle</h3>
+      <p className="hint src">{u.src ? `Messstation ${u.src[0]} (${u.src[1]} km vom Referenzort), Tageswerte 2005 bis 2024. Lücken aus NASA POWER ergänzt.` : "Keine Messstation in der Nähe: Werte aus dem NASA POWER Modell (2005 bis 2024)."}</p>
+      <div className="table-wrap">
+        <table className="ctable">
+          <thead><tr><th />{MONTHS.map((m, i) => <th key={m} className={i === m0 ? "cur" : ""}>{m}</th>)}</tr></thead>
+          <tbody>
+            {rows.map(([label, f]) => (
+              <tr key={label}><th>{label}</th>{MONTHS.map((m, i) => <td key={m} className={i === m0 ? "cur" : ""}>{f(i)}</td>)}</tr>
             ))}
-          </div>
-        </div>
-      )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

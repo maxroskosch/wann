@@ -1,72 +1,103 @@
-import type { Dest } from "../data/climate";
+import type { Unit } from "../data/types";
+
+export type Weight = 0 | 1 | 2; // egal, wichtig, sehr wichtig
 
 export type Prefs = {
-  tMin: number; // gewünschte Tageshöchsttemperatur, untere Grenze
-  tMax: number; // obere Grenze
-  rainMax: number; // max. Niederschlag pro Monat in mm
-  weight: number; // 0 = nur Regen zählt, 1 = nur Temperatur zählt
+  tMin: number; // Wunsch Tageshöchsttemperatur von
+  tMax: number; // bis
+  rainMax: number; // mm pro Monat
+  rdaysMax: number; // Regentage pro Monat
+  sunMin: number; // Sonnenstunden pro Tag
+  waterMin: number; // Wassertemperatur °C
+  w: { temp: Weight; rain: Weight; sun: Weight; water: Weight };
 };
 
 export type Rating = "best" | "good" | "bad";
 
 export const PRESETS: { id: string; label: string; emoji: string; prefs: Prefs }[] = [
-  { id: "beach", label: "Strand", emoji: "🏖️", prefs: { tMin: 26, tMax: 33, rainMax: 70, weight: 0.5 } },
-  { id: "city", label: "Städtetrip", emoji: "🏛️", prefs: { tMin: 16, tMax: 27, rainMax: 80, weight: 0.5 } },
-  { id: "hike", label: "Wandern", emoji: "🥾", prefs: { tMin: 12, tMax: 25, rainMax: 70, weight: 0.45 } },
-  { id: "round", label: "Rundreise", emoji: "🧭", prefs: { tMin: 20, tMax: 31, rainMax: 100, weight: 0.5 } },
-  { id: "cool", label: "Kühl & klar", emoji: "🌌", prefs: { tMin: -8, tMax: 10, rainMax: 90, weight: 0.6 } },
+  { id: "beach", label: "Strand", emoji: "🏖️", prefs: { tMin: 26, tMax: 33, rainMax: 90, rdaysMax: 9, sunMin: 7, waterMin: 24, w: { temp: 2, rain: 1, sun: 1, water: 2 } } },
+  { id: "city", label: "Städtetrip", emoji: "🏛️", prefs: { tMin: 15, tMax: 27, rainMax: 90, rdaysMax: 11, sunMin: 5, waterMin: 20, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
+  { id: "hike", label: "Wandern", emoji: "🥾", prefs: { tMin: 12, tMax: 25, rainMax: 90, rdaysMax: 10, sunMin: 5, waterMin: 20, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
+  { id: "round", label: "Rundreise", emoji: "🧭", prefs: { tMin: 20, tMax: 32, rainMax: 120, rdaysMax: 12, sunMin: 6, waterMin: 22, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
+  { id: "cool", label: "Kühl & klar", emoji: "🌌", prefs: { tMin: -10, tMax: 8, rainMax: 80, rdaysMax: 12, sunMin: 2, waterMin: 10, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
 ];
+export const DEFAULT_PREFS = PRESETS[0].prefs;
 
-export const DEFAULT_PREFS: Prefs = PRESETS[0].prefs;
-
-/** Toleranz in °C außerhalb des Wunschbereichs, bis der Temperaturscore 0 erreicht. */
-const TEMP_FALLOFF = 7;
-
-export function tempScore(t: number, p: Prefs) {
-  if (t >= p.tMin && t <= p.tMax) return 1;
-  const d = t < p.tMin ? p.tMin - t : t - p.tMax;
-  return Math.max(0, 1 - d / TEMP_FALLOFF);
-}
-
-export function rainScore(r: number, p: Prefs) {
-  if (r <= p.rainMax) return 1;
-  // weich auslaufend: bei ca. 2,5x Grenze ist der Score 0
-  const span = p.rainMax * 1.5 + 30;
-  return Math.max(0, 1 - (r - p.rainMax) / span);
-}
-
-/** Gewichteter geometrischer Mittelwert: ein komplett verfehltes Kriterium zieht den Monat runter. */
-export function monthScore(d: Dest, m: number, p: Prefs) {
-  const t = tempScore(d.tmax[m], p);
-  const r = rainScore(d.rain[m], p);
-  const eps = 0.02;
-  const w = p.weight;
-  return Math.pow(Math.max(t, eps), w) * Math.pow(Math.max(r, eps), 1 - w);
-}
-
-export function rate(score: number): Rating {
-  if (score >= 0.8) return "best";
-  if (score >= 0.5) return "good";
-  return "bad";
-}
-
-export const RATING_LABEL: Record<Rating, string> = {
-  best: "Beste Reisezeit",
-  good: "Gute Reisezeit",
-  bad: "Schlechte Reisezeit",
-};
-
+// ---------- Zeit: stufenloser Jahresschieber ----------
 export const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-export const MONTHS_LONG = [
-  "Januar", "Februar", "März", "April", "Mai", "Juni",
-  "Juli", "August", "September", "Oktober", "November", "Dezember",
-];
+export const MONTHS_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const DIM = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const CUM = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 
-/** Fasst beste Monate als lesbare Spannen zusammen, z.B. "Nov – Mär, Jul". Berücksichtigt Jahreswechsel. */
+/** Tag im Jahr (0..364) -> Monatsposition (0..12), Monatsmitte = i + 0,5 */
+export function dayToPos(day: number) {
+  let m = 11;
+  while (m > 0 && CUM[m] > day) m--;
+  return m + (day - CUM[m] + 0.5) / DIM[m];
+}
+export function dayLabel(day: number) {
+  let m = 11;
+  while (m > 0 && CUM[m] > day) m--;
+  return `${day - CUM[m] + 1}. ${MONTHS_LONG[m]}`;
+}
+export function monthMidDay(m: number) {
+  return CUM[m] + Math.floor(DIM[m] / 2);
+}
+export function dayToMonth(day: number) {
+  return Math.min(11, Math.floor(dayToPos(day)));
+}
+
+/** Lineare Interpolation zwischen Monatsmitten (zyklisch über den Jahreswechsel). */
+export function at(arr: (number | null)[], pos: number): number | null {
+  const x = pos - 0.5;
+  const i0 = ((Math.floor(x) % 12) + 12) % 12;
+  const i1 = (i0 + 1) % 12;
+  const f = x - Math.floor(x);
+  const a = arr[i0], b = arr[i1];
+  if (a == null || b == null) return a ?? b ?? null;
+  return a + (b - a) * f;
+}
+
+export type Values = { t: number; r: number; d: number; s: number | null; w: number | null };
+export function valuesAt(u: Unit, pos: number): Values {
+  return { t: at(u.t, pos)!, r: at(u.r, pos)!, d: at(u.d, pos)!, s: at(u.s, pos), w: u.w ? at(u.w, pos) : null };
+}
+
+// ---------- Teil-Scores (0..1) ----------
+const below = (v: number, max: number, span: number) => (v <= max ? 1 : Math.max(0, 1 - (v - max) / span));
+const above = (v: number, min: number, span: number) => (v >= min ? 1 : Math.max(0, 1 - (min - v) / span));
+
+export function partScores(v: Values, p: Prefs) {
+  const temp = v.t < p.tMin ? above(v.t, p.tMin, 7) : below(v.t, p.tMax, 7);
+  const rain = Math.min(below(v.r, p.rainMax, p.rainMax * 1.5 + 30), below(v.d, p.rdaysMax, Math.max(6, p.rdaysMax)));
+  const sun = v.s == null ? 0.7 : above(v.s, p.sunMin, Math.max(3, p.sunMin * 0.6));
+  // Kein Meer in Reichweite: wer Wasser will, bekommt hier höchstens "gut"
+  const water = v.w == null ? 0.4 : above(v.w, p.waterMin, 5);
+  return { temp, rain, sun, water };
+}
+
+/** Gewichteter geometrischer Mittelwert: ein klar verfehltes Kriterium zieht den Wert spürbar runter. */
+export function score(v: Values, p: Prefs) {
+  const s = partScores(v, p);
+  let num = 0, den = 0;
+  (Object.keys(s) as (keyof typeof s)[]).forEach((k) => {
+    const w = p.w[k];
+    if (!w) return;
+    num += w * Math.log(Math.max(s[k], 0.02));
+    den += w;
+  });
+  return den ? Math.exp(num / den) : 1;
+}
+
+export function rate(sc: number): Rating {
+  return sc >= 0.8 ? "best" : sc >= 0.5 ? "good" : "bad";
+}
+export const RATING_LABEL: Record<Rating, string> = { best: "Beste Reisezeit", good: "Gute Reisezeit", bad: "Schlechte Reisezeit" };
+
+/** Fasst Monate zu lesbaren Spannen zusammen (über den Jahreswechsel hinweg). */
 export function monthRanges(flags: boolean[]): string {
   if (flags.every(Boolean)) return "ganzjährig";
   if (!flags.some(Boolean)) return "keine";
-  // Startpunkt: erster Monat nach einem "false", damit Spannen über den Jahreswechsel zusammenhängen
   const start = flags.findIndex((f, i) => !f && flags[(i + 1) % 12]) + 1;
   const out: string[] = [];
   let i = 0;
@@ -75,11 +106,12 @@ export function monthRanges(flags: boolean[]): string {
     if (flags[idx]) {
       let j = i;
       while (j + 1 < 12 && flags[(start + j + 1) % 12]) j++;
-      const a = MONTHS[idx];
-      const b = MONTHS[(start + j) % 12];
-      out.push(a === b ? a : `${a} – ${b}`);
+      const a = MONTHS[idx], b = MONTHS[(start + j) % 12];
+      out.push(a === b ? a : `${a} bis ${b}`);
       i = j + 1;
     } else i++;
   }
   return out.join(", ");
 }
+
+export const samePrefs = (a: Prefs, b: Prefs) => JSON.stringify(a) === JSON.stringify(b);
