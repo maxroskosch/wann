@@ -15,11 +15,11 @@ export type Prefs = {
 export type Rating = "best" | "good" | "bad";
 
 export const PRESETS: { id: string; label: string; emoji: string; prefs: Prefs }[] = [
-  { id: "beach", label: "Strand", emoji: "🏖️", prefs: { tMin: 26, tMax: 33, rainMax: 90, rdaysMax: 9, sunMin: 7, waterMin: 24, w: { temp: 2, rain: 1, sun: 1, water: 2 } } },
-  { id: "city", label: "Städtetrip", emoji: "🏛️", prefs: { tMin: 15, tMax: 27, rainMax: 90, rdaysMax: 11, sunMin: 5, waterMin: 20, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
-  { id: "hike", label: "Wandern", emoji: "🥾", prefs: { tMin: 12, tMax: 25, rainMax: 90, rdaysMax: 10, sunMin: 5, waterMin: 20, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
-  { id: "round", label: "Rundreise", emoji: "🧭", prefs: { tMin: 20, tMax: 32, rainMax: 120, rdaysMax: 12, sunMin: 6, waterMin: 22, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
-  { id: "cool", label: "Kühl & klar", emoji: "🌌", prefs: { tMin: -10, tMax: 8, rainMax: 80, rdaysMax: 12, sunMin: 2, waterMin: 10, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
+  { id: "beach", label: "Strand", emoji: "🏖️", prefs: { tMin: 24, tMax: 35, rainMax: 120, rdaysMax: 12, sunMin: 6, waterMin: 23, w: { temp: 2, rain: 1, sun: 1, water: 2 } } },
+  { id: "city", label: "Städtetrip", emoji: "🏛️", prefs: { tMin: 12, tMax: 30, rainMax: 120, rdaysMax: 14, sunMin: 4, waterMin: 20, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
+  { id: "hike", label: "Wandern", emoji: "🥾", prefs: { tMin: 8, tMax: 27, rainMax: 120, rdaysMax: 13, sunMin: 4, waterMin: 20, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
+  { id: "round", label: "Rundreise", emoji: "🧭", prefs: { tMin: 18, tMax: 34, rainMax: 160, rdaysMax: 15, sunMin: 5, waterMin: 22, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
+  { id: "cool", label: "Kühl & klar", emoji: "🌌", prefs: { tMin: -15, tMax: 12, rainMax: 110, rdaysMax: 15, sunMin: 1, waterMin: 10, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
 ];
 export const DEFAULT_PREFS = PRESETS[0].prefs;
 
@@ -68,11 +68,11 @@ const below = (v: number, max: number, span: number) => (v <= max ? 1 : Math.max
 const above = (v: number, min: number, span: number) => (v >= min ? 1 : Math.max(0, 1 - (min - v) / span));
 
 export function partScores(v: Values, p: Prefs) {
-  const temp = v.t < p.tMin ? above(v.t, p.tMin, 7) : below(v.t, p.tMax, 7);
+  const temp = v.t < p.tMin ? above(v.t, p.tMin, 8) : below(v.t, p.tMax, 8);
   const rain = Math.min(below(v.r, p.rainMax, p.rainMax * 1.5 + 30), below(v.d, p.rdaysMax, Math.max(6, p.rdaysMax)));
   const sun = v.s == null ? 0.7 : above(v.s, p.sunMin, Math.max(3, p.sunMin * 0.6));
   // Kein Meer in Reichweite: wer Wasser will, bekommt hier höchstens "gut"
-  const water = v.w == null ? 0.4 : above(v.w, p.waterMin, 5);
+  const water = v.w == null ? 0.4 : above(v.w, p.waterMin, 6);
   return { temp, rain, sun, water };
 }
 

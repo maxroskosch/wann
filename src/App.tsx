@@ -9,7 +9,7 @@ import {
   rate, samePrefs, score, valuesAt, type Prefs, type Rating, type Values,
 } from "./lib/score";
 
-const STORE_KEY = "wann.prefs.v2";
+const STORE_KEY = "wann.prefs.v3"; // v3: breitere Presets
 
 function loadPrefs(): Prefs {
   try {
