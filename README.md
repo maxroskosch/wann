@@ -14,21 +14,22 @@ Beste Reisezeit, auf einen Blick. Mobile Weltkarte, die rund 1.650 Länder und R
 
 ## Daten
 
-| Kennzahl | Quelle | Zeitraum |
-|---|---|---|
-| Tageshöchsttemperatur | NASA POWER (MERRA-2) `T2M_MAX` | 2005 bis 2024, Tageswerte |
-| Niederschlag, Regentage (≥ 1 mm) | NASA POWER `PRECTOTCORR` | 2005 bis 2024 |
-| Sonnenstunden/Tag | aus NASA POWER `ALLSKY_KT` (Ångström-Prescott) | 2005 bis 2024 |
-| Wassertemperatur | NOAA OISST v2, Monatsmittel 1° | 1991 bis 2020 |
-| Geometrie | Natural Earth 1:10m Admin-1 | |
+| Kennzahl | Primärquelle | Ersatz | Zeitraum |
+|---|---|---|---|
+| Tageshöchsttemperatur | Messstation (Meteostat, ≤ 60 km) | NASA POWER `T2M_MAX` | 2005 bis 2024, Tageswerte |
+| Niederschlag, Regentage (≥ 1 mm) | Messstation | NASA POWER `PRECTOTCORR` | 2005 bis 2024 |
+| Sonnenstunden/Tag | Messstation (selten verfügbar) | NASA POWER `ALLSKY_KT` (Ångström-Prescott) | 2005 bis 2024 |
+| Wassertemperatur | NOAA OISST v2, 1°, mit Landmaske | | 1991 bis 2020 |
+| Geometrie | Natural Earth 1:10m Admin-1 | | |
 
-Je Region wird der Referenzort (größte Stadt) abgefragt.
+Je Region wird der Referenzort (größte Stadt) abgefragt. Monate, in denen die Station zu lückenhaft ist (weniger als 5 Jahre mit 70 % Abdeckung), werden mit dem Modellwert gefüllt. Meteostat-Daten stehen unter CC BY-NC 4.0 (nur nicht-kommerziell).
 
 ### Pipeline
 
 1. `scripts/build_geo.py` baut aus Natural Earth die Regionen (`data/points.json`) und die Karte (`public/data/units.topo.json`, vereinfacht mit mapshaper).
-2. GitHub Action **Klimadaten aktualisieren** (`.github/workflows/climate.yml`) ruft `scripts/fetch_climate.py` auf und committet `data/climate.json`.
-3. `scripts/build_data.mjs` läuft vor jedem Build und erzeugt `public/data/units.json`.
+2. `scripts/coast_flags.py` markiert Regionen am Meer (TopoJSON-Bögen, die nur eine Region nutzt, sind Küste).
+3. GitHub Action **Klimadaten aktualisieren** (`.github/workflows/climate.yml`) ruft `fetch_stations.py` und `fetch_climate.py` auf und committet `data/stations.json` und `data/climate.json`.
+4. `scripts/build_data.mjs` läuft vor jedem Build und erzeugt `public/data/units.json`.
 
 ## Bewertung (`src/lib/score.ts`)
 
