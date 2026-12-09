@@ -12,7 +12,8 @@ export type Unit = {
   r: number[]; // Niederschlag mm je Monat
   d: number[]; // Regentage (>= 1 mm) je Monat
   s: (number | null)[]; // Sonnenstunden pro Tag
-  wd: number[] | null; // Windtage pro Monat (Tagesmittel >= ca. 10 Knoten)
+  wd: number[] | null;
+  ks?: string; // Kitespot, an dem der Wind gemessen wurde // Windtage pro Monat (Tagesmittel >= ca. 10 Knoten)
   w: number[] | null; // Wassertemperatur °C (null = kein Meer in der Nähe)
   aa: 0 | 1 | 2; // Auswärtiges Amt: 0 keine, 1 Teilreisewarnung, 2 Reisewarnung
   src: [string, number] | null;

@@ -102,7 +102,7 @@ export default function App() {
     const seen: Record<string, Set<string>> = {};
     const all = (data?.units ?? [])
       .map((u) => ({ u, ...scored[u.id], t: u.tr?.[prefs.base] ?? 0 }))
-      .filter(({ u, t }) => t > 0 && u.aa !== 2 && u.ct)
+      .filter(({ u, t, s }) => t > 0 && s >= 0.5 && u.aa !== 2 && u.ct) // nur mind. gute Reisezeit
       .sort((a, b) => rankScore(b.s, b.t) - rankScore(a.s, a.t) || a.v.d - b.v.d);
     for (const x of all) {
       const ct = x.u.ct!;
@@ -178,7 +178,7 @@ export default function App() {
           <div className="ranking">
             <div className="rank-head" onClick={() => setExpanded(true)}>
               <h2>{query ? "Suchergebnisse" : `Top 10 am ${dayLabel(day)}`}</h2>
-              <p>{query ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Reiseziele je Kontinent, max. eins pro Land`}</p>
+              <p>{query ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Ziele mit mind. guter Reisezeit, max. eins pro Land`}</p>
             </div>
             <input className="search" type="search" placeholder="Land, Region oder Ort suchen …" value={query}
               onFocus={() => setExpanded(true)} onChange={(e) => setQuery(e.target.value)} />
@@ -303,6 +303,7 @@ function Detail({ u, day, prefs, v, s, onDay, onBack }: {
       <p className="hint">Grünes Band: deine Wunschtemperatur. Gestrichelt: deine Regengrenze. Senkrechte Linie: gewähltes Datum.</p>
 
       <h3>Klimatabelle</h3>
+      {u.ks && <p className="hint src">Windtage am Kitespot {u.ks} (NASA POWER, 2005 bis 2024).</p>}
       <p className="hint src">{u.src ? `Messstation ${u.src[0]} (${u.src[1]} km vom Referenzort), Tageswerte 2005 bis 2024. Lücken aus NASA POWER ergänzt.` : "Keine Messstation in der Nähe: Werte aus dem NASA POWER Modell (2005 bis 2024)."}</p>
       <div className="table-wrap">
         <table className="ctable">

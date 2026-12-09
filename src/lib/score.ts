@@ -23,7 +23,7 @@ export const PRESETS: { id: Profile; label: string; emoji: string; prefs: Prefs 
   { id: "city", label: "Städtetrip", emoji: "🏛️", prefs: { base: "city", tMin: 12, tMax: 30, rainMax: 120, rdaysMax: 14, sunMin: 4, waterMin: 20, windMin: 10, w: { temp: 2, rain: 1, sun: 1, water: 0, wind: 0 } } },
   { id: "hike", label: "Wandern", emoji: "🥾", prefs: { base: "hike", tMin: 8, tMax: 27, rainMax: 120, rdaysMax: 13, sunMin: 4, waterMin: 20, windMin: 10, w: { temp: 2, rain: 2, sun: 1, water: 0, wind: 0 } } },
   { id: "round", label: "Rundreise", emoji: "🧭", prefs: { base: "round", tMin: 18, tMax: 34, rainMax: 160, rdaysMax: 15, sunMin: 5, waterMin: 22, windMin: 10, w: { temp: 2, rain: 2, sun: 1, water: 0, wind: 0 } } },
-  { id: "kite", label: "Kitesurfen", emoji: "🪁", prefs: { base: "kite", tMin: 20, tMax: 35, rainMax: 120, rdaysMax: 12, sunMin: 6, waterMin: 20, windMin: 14, w: { temp: 1, rain: 1, sun: 1, water: 1, wind: 2 } } },
+  { id: "kite", label: "Kitesurfen", emoji: "🪁", prefs: { base: "kite", tMin: 20, tMax: 35, rainMax: 120, rdaysMax: 12, sunMin: 6, waterMin: 20, windMin: 12, w: { temp: 1, rain: 1, sun: 1, water: 1, wind: 2 } } },
   { id: "bike", label: "Rennrad", emoji: "🚴", prefs: { base: "bike", tMin: 15, tMax: 28, rainMax: 80, rdaysMax: 8, sunMin: 6, waterMin: 20, windMin: 10, w: { temp: 2, rain: 2, sun: 1, water: 0, wind: 0 } } },
 ];
 export const DEFAULT_PREFS = PRESETS[0].prefs;

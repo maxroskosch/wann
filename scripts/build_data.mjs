@@ -135,6 +135,18 @@ const { tourism, problems } = loadTourism(out);
 problems.forEach((p) => console.warn("Tourismus:", p));
 for (const u of out) if (tourism[u.id]) u.tr = tourism[u.id];
 
+// Kitespots: Wind am Spot statt am Referenzort (data/kite_spots.txt -> data/spots.json)
+let spots = {};
+try { spots = JSON.parse(readFileSync("data/spots.json", "utf8")); } catch { console.warn("keine Spot-Winddaten"); }
+let nSpots = 0;
+for (const [key, sp] of Object.entries(spots)) {
+  const [iso, name] = key.split(":");
+  const hits = name ? out.filter((u) => u.iso === iso && u.k !== "c" && u.n === name) : out.filter((u) => u.id === iso);
+  if (!hits.length) { console.warn("Spot ohne Region:", key); continue; }
+  for (const u of hits) { u.wd = sp.wdays; u.ks = sp.spot; nSpots++; }
+}
+console.log(nSpots, "Regionen mit Wind am Kitespot");
+
 // Reisenamen statt Verwaltungsnamen (nach der Tourismus-Zuordnung, die auf Verwaltungsnamen basiert)
 const TRAVEL_NAME = {
   "PHL:MIMAROPA": "Palawan & Mindoro", "PHL:Central Visayas": "Cebu & Bohol", "PHL:Western Visayas": "Boracay & Panay",
@@ -173,7 +185,10 @@ const TRAVEL_NAME = {
   "MEX:Quintana Roo": "Cancún & Tulum (Quintana Roo)", "MEX:Yucatán": "Mérida & Yucatán", "CUB:Matanzas": "Varadero (Matanzas)",
   "CUB:Sancti Spíritus": "Trinidad (Sancti Spíritus)", "CUB:Pinar del Río": "Viñales (Pinar del Río)", "CRI:Alajuela": "Arenal (Alajuela)",
   "CRI:Guanacaste": "Guanacaste", "ECU:Galápagos": "Galápagos", "ECU:Cotopaxi": "Cotopaxi", "USA:Arizona": "Arizona (Grand Canyon)",
-  "USA:Utah": "Utah (Nationalparks)", "UZB:Samarqand": "Samarkand", "UZB:Buchara": "Buchara", "UZB:Xorazm": "Chiwa (Xorazm)", "USA:Kalifornien": "Kalifornien", "KEN:Coast ": "", "BRA:Bahia": "Bahia (Salvador)",
+  "USA:Utah": "Utah (Nationalparks)", "LKA:Puttalam": "Kalpitiya (Puttalam)", "VNM:Bình Thuận": "Mui Ne (Bình Thuận)",
+  "OMN:Asch-Scharqiyya": "Ras al Hadd (Asch-Scharqiyya)", "OMN:Al-Wusta": "Masirah (Al-Wusta)", "THA:Prachuap Khiri Khan": "Hua Hin (Prachuap Khiri Khan)",
+  "TUR:Izmir": "Izmir & Alaçatı", "MEX:Baja California Sur": "Baja California Sur (La Ventana)", "BRA:Ceará": "Ceará (Cumbuco, Jeri)",
+  "COL:La Guajira": "La Guajira (Cabo de la Vela)", "VEN:Nueva Esparta": "Isla Margarita", "MEX:Oaxaca": "Oaxaca", "UZB:Samarqand": "Samarkand", "UZB:Buchara": "Buchara", "UZB:Xorazm": "Chiwa (Xorazm)", "USA:Kalifornien": "Kalifornien", "KEN:Coast ": "", "BRA:Bahia": "Bahia (Salvador)",
   "AUS:Queensland": "Queensland (Great Barrier Reef)", "AUS:Northern Territory": "Red Centre & Top End", "NZL:Otago": "Queenstown & Otago",
 };
 let renamed = 0;
