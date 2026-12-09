@@ -27,15 +27,17 @@ def daylength(lat, doy):
 def fetch(p):
     url = ("https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX,PRECTOTCORR,ALLSKY_KT"
            f"&community=RE&longitude={p['lon']}&latitude={p['lat']}&start={START}&end={END}&format=JSON")
-    for attempt in range(4):
+    for attempt in range(8):
         try:
             with urllib.request.urlopen(url, timeout=120) as r:
                 j = json.load(r)
             break
         except Exception as e:
-            if attempt == 3:
+            if attempt == 7:
                 raise
-            time.sleep(5 * (attempt + 1))
+            # NASA POWER drosselt bei zu vielen Anfragen (HTTP 429): großzügig warten
+            time.sleep(20 * (attempt + 1))
+    time.sleep(0.5)
     P = j["properties"]["parameter"]
     tsum = [0.0] * 12; tn = [0] * 12
     rsum = [0.0] * 12; rdays = [0] * 12; rn = [0] * 12
@@ -63,7 +65,7 @@ def fetch(p):
 
 todo = [p for p in pts if p["id"] not in res]
 print(len(todo), "offen", flush=True)
-with cf.ThreadPoolExecutor(4) as ex:
+with cf.ThreadPoolExecutor(2) as ex:
     futs = {ex.submit(fetch, p): p for p in todo}
     for i, f in enumerate(cf.as_completed(futs)):
         p = futs[f]
