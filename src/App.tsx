@@ -54,11 +54,15 @@ export default function App() {
       .catch(() => setError(true));
   }, []);
   useEffect(() => { try { localStorage.setItem(STORE_KEY, JSON.stringify(prefs)); } catch { /* egal */ } }, [prefs]);
+  // URL (teilbar) erst aktualisieren, wenn der Schieber kurz ruht: Safari erlaubt max. 100 replaceState-Aufrufe in 10 s
   useEffect(() => {
-    const q = new URLSearchParams();
-    q.set("t", String(day));
-    if (selected) q.set("d", selected);
-    history.replaceState(null, "", `?${q}`);
+    const id = setTimeout(() => {
+      const q = new URLSearchParams();
+      q.set("t", String(day));
+      if (selected) q.set("d", selected);
+      try { history.replaceState(null, "", `?${q}`); } catch { /* gedrosselt, beim nächsten Mal */ }
+    }, 400);
+    return () => clearTimeout(id);
   }, [day, selected]);
 
   const byId = useMemo(() => Object.fromEntries((data?.units ?? []).map((u) => [u.id, u])), [data]);
