@@ -12,9 +12,10 @@ export type Unit = {
   r: number[]; // Niederschlag mm je Monat
   d: number[]; // Regentage (>= 1 mm) je Monat
   s: (number | null)[]; // Sonnenstunden pro Tag
+  wd: number[] | null; // Windtage pro Monat (Tagesmittel >= ca. 10 Knoten)
   w: number[] | null; // Wassertemperatur °C (null = kein Meer in der Nähe)
   aa: 0 | 1 | 2; // Auswärtiges Amt: 0 keine, 1 Teilreisewarnung, 2 Reisewarnung
   src: [string, number] | null;
   ct: "EU" | "AF" | "AS" | "NA" | "SA" | "OC" | "AN" | null; // Kontinent
-  tr?: Partial<Record<"beach" | "city" | "hike" | "round" | "cool", number>>; // touristische Relevanz 1..3 je Profil // Messstation (Name, Entfernung km), sonst Modell (NASA POWER)
+  tr?: Partial<Record<"beach" | "city" | "hike" | "round" | "kite" | "bike", number>>; // touristische Relevanz 1..3 je Profil // Messstation (Name, Entfernung km), sonst Modell (NASA POWER)
 };

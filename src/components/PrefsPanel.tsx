@@ -1,6 +1,6 @@
 import { PRESETS, samePrefs, type Prefs, type Weight } from "../lib/score";
 
-type Props = { prefs: Prefs; onChange: (p: Prefs) => void; onClose: () => void };
+type Props = { prefs: Prefs; onChange: (p: Prefs) => void; onClose: () => void; hasWind: boolean };
 type Key = keyof Prefs["w"];
 
 const WEIGHTS: { v: Weight; label: string }[] = [
@@ -21,7 +21,7 @@ function Importance({ value, onChange }: { value: Weight; onChange: (w: Weight) 
   );
 }
 
-export default function PrefsPanel({ prefs, onChange, onClose }: Props) {
+export default function PrefsPanel({ prefs, onChange, onClose, hasWind }: Props) {
   const set = (patch: Partial<Prefs>) => onChange({ ...prefs, ...patch });
   const setW = (k: Key, v: Weight) => onChange({ ...prefs, w: { ...prefs.w, [k]: v } });
   const active = prefs.base;
@@ -36,15 +36,18 @@ export default function PrefsPanel({ prefs, onChange, onClose }: Props) {
         </div>
 
         <div className="presets">
-          {PRESETS.map((p) => (
-            <button key={p.id} className={`chip${active === p.id ? " on" : ""}`} onClick={() => onChange(p.prefs)}>
-              <span aria-hidden>{p.emoji}</span> {p.label}
-            </button>
-          ))}
+          {PRESETS.map((p) => {
+            const soon = p.id === "kite" && !hasWind; // Winddaten noch nicht geladen
+            return (
+              <button key={p.id} disabled={soon} className={`chip${active === p.id ? " on" : ""}${soon ? " soon" : ""}`} onClick={() => onChange(p.prefs)}>
+                <span aria-hidden>{p.emoji}</span> {p.label}{soon ? " (bald)" : ""}
+              </button>
+            );
+          })}
         </div>
 
         {!samePrefs(PRESETS.find((p) => p.id === prefs.base)!.prefs, prefs) && (
-          <p className="hint">Angepasst. Das Profil bestimmt weiter, welche Reiseziele in den Top 5 erscheinen. <button className="ghost" onClick={() => onChange(PRESETS.find((p) => p.id === prefs.base)!.prefs)}>Zurücksetzen</button></p>
+          <p className="hint">Angepasst. Das Profil bestimmt weiter, welche Reiseziele in den Top 10 erscheinen. <button className="ghost" onClick={() => onChange(PRESETS.find((p) => p.id === prefs.base)!.prefs)}>Zurücksetzen</button></p>
         )}
 
         <div className={`crit${off("temp")}`}>
@@ -77,6 +80,13 @@ export default function PrefsPanel({ prefs, onChange, onClose }: Props) {
           <div className="field-head"><label>Mind. Wassertemperatur</label><output>{prefs.waterMin}°C</output></div>
           <input type="range" min={10} max={30} value={prefs.waterMin} onChange={(e) => set({ waterMin: +e.target.value })} />
           <p className="hint">Regionen ohne Meer in der Nähe werden dann höchstens als „gut“ bewertet.</p>
+        </div>
+
+        <div className={`crit${off("wind")}`}>
+          <div className="crit-head"><h3>🪁 Wind</h3><Importance value={prefs.w.wind} onChange={(v) => setW("wind", v)} /></div>
+          <div className="field-head"><label>Mind. Windtage im Monat</label><output>{prefs.windMin} Tage</output></div>
+          <input type="range" min={0} max={28} value={prefs.windMin} onChange={(e) => set({ windMin: +e.target.value })} />
+          <p className="hint">Windtag = Tagesmittel ab ca. 10 Knoten. Böen und Thermik am Nachmittag liegen oft deutlich darüber.</p>
         </div>
       </section>
     </div>

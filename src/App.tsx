@@ -9,14 +9,14 @@ import {
   rankScore, rate, samePrefs, score, valuesAt, type Prefs, type Rating, type Values,
 } from "./lib/score";
 
-const STORE_KEY = "wann.prefs.v4"; // v4: Reiseprofil (base)
+const STORE_KEY = "wann.prefs.v5"; // v5: Kite & Rennrad, Wind
 
 function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      if (p && p.w && p.base) return { ...DEFAULT_PREFS, ...p, w: { ...DEFAULT_PREFS.w, ...p.w } };
+      if (p && p.w && p.base && p.w.wind != null && PRESETS.some((x) => x.id === p.base)) return { ...DEFAULT_PREFS, ...p, w: { ...DEFAULT_PREFS.w, ...p.w } };
     }
   } catch { /* privater Modus */ }
   return DEFAULT_PREFS;
@@ -96,7 +96,7 @@ export default function App() {
       .slice(0, 60);
   }, [data, scored, query, prefs.base]);
 
-  // Top 5 je Kontinent: touristisch relevante Regionen des Profils, max. eine pro Land.
+  // Top 10 je Kontinent: touristisch relevante Regionen des Profils, max. eine pro Land.
   const byContinent = useMemo(() => {
     const out: Record<string, { u: Unit; v: Values; s: number; t: number }[]> = {};
     const seen: Record<string, Set<string>> = {};
@@ -108,7 +108,7 @@ export default function App() {
       const ct = x.u.ct!;
       const list = (out[ct] ??= []);
       const s = (seen[ct] ??= new Set());
-      if (list.length >= 5 || s.has(x.u.iso)) continue;
+      if (list.length >= 10 || s.has(x.u.iso)) continue;
       s.add(x.u.iso);
       list.push(x);
     }
@@ -177,13 +177,13 @@ export default function App() {
         ) : (
           <div className="ranking">
             <div className="rank-head" onClick={() => setExpanded(true)}>
-              <h2>{query ? "Suchergebnisse" : `Top 5 am ${dayLabel(day)}`}</h2>
+              <h2>{query ? "Suchergebnisse" : `Top 10 am ${dayLabel(day)}`}</h2>
               <p>{query ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Reiseziele je Kontinent, max. eins pro Land`}</p>
             </div>
             <input className="search" type="search" placeholder="Land, Region oder Ort suchen …" value={query}
               onFocus={() => setExpanded(true)} onChange={(e) => setQuery(e.target.value)} />
             {query ? (
-              <ol className="list">{results.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars={false} onSelect={select} />)}</ol>
+              <ol className="list">{results.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars={false} wind={prefs.w.wind > 0} onSelect={select} />)}</ol>
             ) : (
               <>
                 <div className="ct-tabs" role="tablist" aria-label="Kontinent">
@@ -195,14 +195,14 @@ export default function App() {
                   ))}
                 </div>
                 {ctList.length
-                  ? <ol className="list">{ctList.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars onSelect={select} />)}</ol>
+                  ? <ol className="list">{ctList.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars wind={prefs.w.wind > 0} onSelect={select} />)}</ol>
                   : <p className="hint">Für dein Profil passt in {CONTINENTS.find((c) => c.id === ct)?.label} zu diesem Datum kein beliebtes Ziel.</p>}
               </>
             )}
             {!query && <p className="hint">Zahl am Kontinent: Regionen mit bester Reisezeit. Über die Suche findest du jede Region.</p>}
             <p className="foot">
               Daten: Messstationen via Meteostat (CC BY-NC 4.0), ergänzt durch NASA POWER (Tageswerte 2005 bis 2024),
-              Wassertemperatur NOAA OISST (1991 bis 2020). RT = Regentage mit mindestens 1 mm.
+              Wassertemperatur NOAA OISST (1991 bis 2020). RT = Regentage mit mindestens 1 mm, WT = Windtage (Tagesmittel ab ca. 10 Knoten).
               Sterne: redaktionelle Einstufung der touristischen Relevanz je Reiseprofil.
               Grau: Länder mit Reisewarnung des Auswärtigen Amts (bei jedem Deploy aktualisiert), nicht im Ranking.
             </p>
@@ -210,7 +210,7 @@ export default function App() {
         )}
       </aside>
 
-      {showPrefs && <PrefsPanel prefs={prefs} onChange={setPrefs} onClose={() => setShowPrefs(false)} />}
+      {showPrefs && <PrefsPanel prefs={prefs} onChange={setPrefs} onClose={() => setShowPrefs(false)} hasWind={!!data?.units.some((u) => u.wd)} />}
     </div>
   );
 }
@@ -224,8 +224,8 @@ const CONTINENTS = [
   { id: "OC", label: "Ozeanien", emoji: "🐨" },
 ];
 
-function RankItem({ u, v, s, t, i, showStars, onSelect }: {
-  u: Unit; v: Values; s: number; t: number; i: number; showStars: boolean; onSelect: (id: string) => void;
+function RankItem({ u, v, s, t, i, showStars, wind, onSelect }: {
+  u: Unit; v: Values; s: number; t: number; i: number; showStars: boolean; wind?: boolean; onSelect: (id: string) => void;
 }) {
   return (
     <li>
@@ -235,7 +235,7 @@ function RankItem({ u, v, s, t, i, showStars, onSelect }: {
           <b>{u.n}{showStars && t > 0 ? <span className="stars" title="Touristische Relevanz für dein Profil">{"★".repeat(t)}</span> : null}</b>
           <small>{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ?? ""}</small>
         </span>
-        <span className="vals">{fmt(v.t)}° · {fmt(v.d)} RT{v.w != null ? ` · ${fmt(v.w)}° 🌊` : ""}</span>
+        <span className="vals">{fmt(v.t)}° · {fmt(v.d)} RT{wind ? ` · ${fmt(v.wd)} WT` : v.w != null ? ` · ${fmt(v.w)}° 🌊` : ""}</span>
         {u.aa === 2 ? <span className="pill warn">⚠</span> : <span className={`pill ${rate(s)}`}>{Math.round(s * 100)}</span>}
       </button>
     </li>
@@ -254,6 +254,7 @@ function Detail({ u, day, prefs, v, s, onDay, onBack }: {
     ["Regentage", (m) => fmt(u.d[m])],
     ["Sonne h", (m) => fmt(u.s[m], 1)],
     ...(u.w ? [["Wasser °C", (m: number) => fmt(u.w![m])] as [string, (m: number) => string]] : []),
+    ...(u.wd ? [["Windtage", (m: number) => fmt(u.wd![m])] as [string, (m: number) => string]] : []),
   ];
   const m0 = Math.min(11, Math.floor(pos));
 
@@ -280,6 +281,7 @@ function Detail({ u, day, prefs, v, s, onDay, onBack }: {
           <span><b>{fmt(v.r)}</b>mm</span>
           <span><b>{fmt(v.s, 1)}h</b>Sonne</span>
           <span><b>{v.w == null ? "–" : `${fmt(v.w)}°`}</b>Wasser</span>
+          <span><b>{fmt(v.wd)}</b>Windtage</span>
         </div>
       </div>
 

@@ -28,19 +28,23 @@ const coastOf = Object.fromEntries(pts.map((p) => [p.id, p.coast ? 1 : 0]));
 const complete = (a) => a && a.every((v) => v != null);
 const fRd = (id, m) => [clim[id].rdays[m], Math.sqrt(clim[id].rain[m]), 1];
 const fT = (id, m) => [clim[id].tmax[m], coastOf[id] ?? 0, 1];
-const Xr = [], yr = [], Xt = [], yt = [];
+const fW = (id, m) => [clim[id].wdays?.[m] ?? 0, coastOf[id] ?? 0, 1];
+const Xr = [], yr = [], Xt = [], yt = [], Xw = [], yw = [];
 for (const [id, st] of Object.entries(stations)) {
   if (!clim[id]) continue;
   for (let m = 0; m < 12; m++) {
     if (complete(st.rdays)) { Xr.push(fRd(id, m)); yr.push(st.rdays[m]); }
     if (complete(st.tmax)) { Xt.push(fT(id, m)); yt.push(st.tmax[m]); }
+    if (complete(st.wdays) && clim[id].wdays) { Xw.push(fW(id, m)); yw.push(st.wdays[m]); }
   }
 }
 const bR = Xr.length > 100 ? lsq(Xr, yr) : [1, 0, 0];
 const bT = Xt.length > 100 ? lsq(Xt, yt) : [1, 0, 0];
+const bW = Xw.length > 100 ? lsq(Xw, yw) : [1, 0, 0];
 const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
-console.log("Korrektur Regentage:", bR.map((v) => v.toFixed(3)).join(" "), "| Temperatur:", bT.map((v) => v.toFixed(3)).join(" "));
+console.log("Korrektur Regentage:", bR.map((v) => v.toFixed(3)).join(" "), "| Temperatur:", bT.map((v) => v.toFixed(3)).join(" "), "| Windtage:", bW.map((v) => v.toFixed(3)).join(" "), `(${Xw.length / 12} Stationen)`);
 const modelRd = (id) => clim[id].rdays.map((_, m) => Math.round(Math.max(0, dot(bR, fRd(id, m))) * 10) / 10);
+const modelW = (id) => clim[id].wdays ? clim[id].wdays.map((_, m) => Math.round(Math.min(31, Math.max(0, dot(bW, fW(id, m)))) * 10) / 10) : null;
 const modelT = (id) => clim[id].tmax.map((_, m) => Math.round(dot(bT, fT(id, m)) * 10) / 10);
 
 // Stationswert bevorzugen. Regen nur als ganzer Block von der Station (sonst mischen sich
@@ -119,6 +123,7 @@ for (const p of pts) {
     r: full(st?.rain) && full(st?.rdays) ? merge(st.rain, c.rain) : c.rain,
     d: full(st?.rain) && full(st?.rdays) ? merge(st.rdays, modelRd(p.id)) : modelRd(p.id),
     s: full(st?.sun) ? merge(st.sun, c.sun) : c.sun,
+    wd: full(st?.wdays) && modelW(p.id) ? merge(st.wdays, modelW(p.id)) : (st?.wdays && full(st.wdays) ? st.wdays : modelW(p.id)),
     w: p.coast === false ? null : (c.water ?? null),
     src: st ? [st.name, st.dist_km] : null,
     aa: W.has(iso3(p)) ? 2 : P.has(iso3(p)) ? 1 : 0,
