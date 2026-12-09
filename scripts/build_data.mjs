@@ -76,11 +76,32 @@ const W = new Set(warn.warning), P = new Set(warn.partial);
 const NE_ISO = { SOL: "SOM", SDS: "SSD", PSX: "PSE", KOS: "XKX", SAH: "ESH", CYN: "CYP" };
 const iso3 = (p) => NE_ISO[p.iso] ?? ((p.a2 && p.a2 !== "-99" && countries.alpha2ToAlpha3(p.a2)) || p.iso);
 
-// Kontinent je Land (countries-list), mit Reise-Konventionen: Türkei, Russland, Kaukasus zu Europa
-const CONT_FIX = { TR: "EU", RU: "EU", GE: "EU", AM: "EU", AZ: "EU", CY: "EU", XK: "EU" };
+// Kontinent streng geografisch je Region (nicht politisch je Land).
+// Basis: Kontinent des Landes (countries-list), dann Korrekturen für Überseegebiete und
+// Länder auf zwei Kontinenten anhand des Referenzpunkts.
+const GEO_FIX = {
+  // Frankreich (Übersee)
+  "FRA-martinique": "NA", "FRA-guadeloupe": "NA", "FRA-guyane-francaise": "SA", "FRA-reunion": "AF", "FRA-mayotte": "AF",
+  // Spanien/Portugal: Inseln und Exklaven auf der Afrikanischen Platte
+  "ESP-canary-is": "AF", "ESP-ceuta": "AF", "ESP-melilla": "AF", "PRT-madeira": "AF",
+  // USA, Kolumbien, Indonesien, Ägypten
+  "USA-hawaii": "OC", "COL-san-andres-y-providencia": "NA", "IDN-papua": "OC", "IDN-papua-barat": "OC",
+  "EGY-janub-sina": "AS", "EGY-shamal-sina": "AS",
+  // Sonstiges
+  "NOR-bouvet-island": "AN", "CYP": "AS",
+};
 const continentOf = (p) => {
-  const a2 = countries.alpha3ToAlpha2(iso3(p)) || (p.a2 !== "-99" ? p.a2 : null) || (iso3(p) === "XKX" ? "XK" : null);
-  return CONT_FIX[a2] ?? CL[a2]?.continent ?? null;
+  if (GEO_FIX[p.id]) return GEO_FIX[p.id];
+  const iso = iso3(p);
+  // Ural (ca. 60° O) trennt Europa und Asien
+  if (iso === "RUS") return p.lon >= 60 || p.lon < -150 ? "AS" : "EU";
+  // Westkasachstan liegt westlich des Ural-Flusses
+  if (iso === "KAZ") return p.lon < 52 ? "EU" : "AS";
+  // Türkei: nur Ostthrakien (westlich des Bosporus) ist Europa
+  if (iso === "TUR") return p.lon < 29.1 && p.lat > 40.4 ? "EU" : "AS";
+  const a2 = countries.alpha3ToAlpha2(iso) || (p.a2 !== "-99" ? p.a2 : null) || (iso === "XKX" ? "XK" : null);
+  if (a2 === "XK") return "EU";
+  return CL[a2]?.continent ?? null;
 };
 
 const out = [];
