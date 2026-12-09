@@ -6,12 +6,20 @@ type Props = { day: number; onChange: (d: number) => void; strip?: string[] };
 /** Stufenloser Jahresschieber (1. Januar bis 31. Dezember). Optional farbiger Verlauf darunter. */
 export default function DateSlider({ day, onChange, strip }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const raf = useRef(0);
+  const pending = useRef<number | null>(null);
   const pct = (day / 364) * 100;
 
+  // Beim Ziehen höchstens einmal pro Frame neu berechnen (Karte mit ~1.700 Regionen)
   const fromEvent = (clientX: number) => {
     const r = ref.current!.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-    onChange(Math.round(f * 364));
+    pending.current = Math.round(f * 364);
+    if (raf.current) return;
+    raf.current = requestAnimationFrame(() => {
+      raf.current = 0;
+      if (pending.current != null && pending.current !== day) onChange(pending.current);
+    });
   };
 
   return (
