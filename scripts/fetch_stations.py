@@ -66,6 +66,11 @@ DIM = [31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
 def monthly(rows):
     # rows: date,tavg,tmin,tmax,prcp,snow,wdir,wspd,wpgt,pres,tsun
+    # Viele Stationen (v.a. Tropen, SYNOP) melden trockene Tage nicht mit 0, sondern gar nicht.
+    # Erkennung: fast nie eine 0 unter den gemeldeten Niederschlägen -> fehlender Wert an Tagen
+    # mit Temperaturmeldung gilt als 0 mm.
+    pr = [float(r[4]) for r in rows if len(r) > 4 and r[4]]
+    omits_zero = len(pr) > 300 and sum(v == 0 for v in pr) / len(pr) < 0.05
     acc = defaultdict(lambda: {"t": [], "p": [], "s": []})
     for r in rows:
         if len(r) < 11:
@@ -76,6 +81,7 @@ def monthly(rows):
         a = acc[(y, m)]
         if r[3]: a["t"].append(float(r[3]))
         if r[4]: a["p"].append(float(r[4]))
+        elif omits_zero and (r[3] or r[1]): a["p"].append(0.0)
         if r[10]: a["s"].append(float(r[10]) / 60)
     out = {"tmax": [], "rain": [], "rdays": [], "sun": []}
     for m in range(12):
