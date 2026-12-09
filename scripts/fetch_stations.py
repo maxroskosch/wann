@@ -71,7 +71,7 @@ def monthly(rows):
     # mit Temperaturmeldung gilt als 0 mm.
     pr = [float(r[4]) for r in rows if len(r) > 4 and r[4]]
     omits_zero = len(pr) > 300 and sum(v == 0 for v in pr) / len(pr) < 0.2
-    acc = defaultdict(lambda: {"t": [], "p": [], "s": []})
+    acc = defaultdict(lambda: {"t": [], "p": [], "s": [], "w": []})
     for r in rows:
         if len(r) < 11:
             continue
@@ -83,7 +83,8 @@ def monthly(rows):
         if r[4]: a["p"].append(float(r[4]))
         elif omits_zero and (r[3] or r[1]): a["p"].append(0.0)
         if r[10]: a["s"].append(float(r[10]) / 60)
-    out = {"tmax": [], "rain": [], "rdays": [], "sun": []}
+        if r[7]: a["w"].append(float(r[7]))  # Windgeschwindigkeit Tagesmittel km/h
+    out = {"tmax": [], "rain": [], "rdays": [], "sun": [], "wdays": []}
     for m in range(12):
         need = DIM[m] * 0.7
         ty = [sum(a["t"]) / len(a["t"]) for (y, mm), a in acc.items() if mm == m and len(a["t"]) >= need]
@@ -94,6 +95,8 @@ def monthly(rows):
         out["rain"].append(round(sum(x[0] for x in py) / len(py)) if len(py) >= 5 else None)
         out["rdays"].append(round(sum(x[1] for x in py) / len(py), 1) if len(py) >= 5 else None)
         out["sun"].append(round(sum(sy) / len(sy), 1) if len(sy) >= 5 else None)
+        wy = [sum(v >= 18 for v in a["w"]) / len(a["w"]) * DIM[m] for (y, mm), a in acc.items() if mm == m and len(a["w"]) >= need]
+        out["wdays"].append(round(sum(wy) / len(wy), 1) if len(wy) >= 5 else None)
     return out
 
 def work(p):

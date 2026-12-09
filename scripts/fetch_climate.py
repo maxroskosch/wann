@@ -3,6 +3,7 @@
 Quellen
   NASA POWER (MERRA-2 / CERES), Tageswerte 2005 bis 2024:
     T2M_MAX      -> mittlere Tageshöchsttemperatur
+    WS10M        -> Windtage (Tagesmittel >= 5 m/s, ca. 10 Knoten)
     PRECTOTCORR  -> Monatsniederschlag (mm) und Regentage (Tage mit >= 1 mm)
     ALLSKY_KT    -> Sonnenstunden/Tag via Ångström-Prescott (S/S0 = (KT - 0.25) / 0.50) x astronomische Tageslänge
   NOAA OISST v2, Monatsmittel 1991 bis 2020 (1°):
@@ -25,7 +26,7 @@ def daylength(lat, doy):
     return 24 / math.pi * math.acos(x)
 
 def fetch(p):
-    url = ("https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX,PRECTOTCORR,ALLSKY_KT"
+    url = ("https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX,PRECTOTCORR,ALLSKY_KT,WS10M"
            f"&community=RE&longitude={p['lon']}&latitude={p['lat']}&start={START}&end={END}&format=JSON")
     for attempt in range(8):
         try:
@@ -42,6 +43,7 @@ def fetch(p):
     tsum = [0.0] * 12; tn = [0] * 12
     rsum = [0.0] * 12; rdays = [0] * 12; rn = [0] * 12
     ssum = [0.0] * 12; sn = [0] * 12
+    wdays = [0] * 12; wn = [0] * 12
     years = set()
     for k, t in P["T2M_MAX"].items():
         y, m, d = int(k[:4]), int(k[4:6]) - 1, int(k[6:])
@@ -50,6 +52,9 @@ def fetch(p):
         pr = P["PRECTOTCORR"][k]
         if pr > -900:
             rsum[m] += pr; rn[m] += 1; rdays[m] += pr >= 1.0
+        ws = P["WS10M"][k]
+        if ws > -900:
+            wn[m] += 1; wdays[m] += ws >= 5.0  # >= 5 m/s Tagesmittel (ca. 10 Knoten): kitebar
         kt = P["ALLSKY_KT"][k]
         if kt > -900:
             doy = date(y, m + 1, d).timetuple().tm_yday
@@ -61,9 +66,11 @@ def fetch(p):
         "rain": [round(rsum[i] / rn[i] * dim[i]) for i in range(12)],
         "rdays": [round(rdays[i] / rn[i] * dim[i], 1) for i in range(12)],
         "sun": [round(ssum[i] / sn[i], 1) if sn[i] else None for i in range(12)],
+        "wdays": [round(wdays[i] / wn[i] * dim[i], 1) if wn[i] else None for i in range(12)],
     }
 
-todo = [p for p in pts if p["id"] not in res]
+# neu abrufen, wenn Region fehlt oder ein später ergänztes Feld (Wind) noch nicht vorhanden ist
+todo = [p for p in pts if p["id"] not in res or "wdays" not in res[p["id"]]]
 print(len(todo), "offen", flush=True)
 with cf.ThreadPoolExecutor(2) as ex:
     futs = {ex.submit(fetch, p): p for p in todo}
