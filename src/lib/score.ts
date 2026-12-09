@@ -2,7 +2,10 @@ import type { Unit } from "../data/types";
 
 export type Weight = 0 | 1 | 2; // egal, wichtig, sehr wichtig
 
+export type Profile = "beach" | "city" | "hike" | "round" | "cool";
+
 export type Prefs = {
+  base: Profile; // Reiseprofil, bestimmt die touristischen Empfehlungen im Ranking
   tMin: number; // Wunsch Tageshöchsttemperatur von
   tMax: number; // bis
   rainMax: number; // mm pro Monat
@@ -14,12 +17,12 @@ export type Prefs = {
 
 export type Rating = "best" | "good" | "bad";
 
-export const PRESETS: { id: string; label: string; emoji: string; prefs: Prefs }[] = [
-  { id: "beach", label: "Strand", emoji: "🏖️", prefs: { tMin: 24, tMax: 35, rainMax: 120, rdaysMax: 12, sunMin: 6, waterMin: 23, w: { temp: 2, rain: 1, sun: 1, water: 2 } } },
-  { id: "city", label: "Städtetrip", emoji: "🏛️", prefs: { tMin: 12, tMax: 30, rainMax: 120, rdaysMax: 14, sunMin: 4, waterMin: 20, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
-  { id: "hike", label: "Wandern", emoji: "🥾", prefs: { tMin: 8, tMax: 27, rainMax: 120, rdaysMax: 13, sunMin: 4, waterMin: 20, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
-  { id: "round", label: "Rundreise", emoji: "🧭", prefs: { tMin: 18, tMax: 34, rainMax: 160, rdaysMax: 15, sunMin: 5, waterMin: 22, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
-  { id: "cool", label: "Kühl & klar", emoji: "🌌", prefs: { tMin: -15, tMax: 12, rainMax: 110, rdaysMax: 15, sunMin: 1, waterMin: 10, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
+export const PRESETS: { id: Profile; label: string; emoji: string; prefs: Prefs }[] = [
+  { id: "beach" as Profile, label: "Strand", emoji: "🏖️", prefs: { base: "beach", tMin: 24, tMax: 35, rainMax: 120, rdaysMax: 12, sunMin: 6, waterMin: 23, w: { temp: 2, rain: 1, sun: 1, water: 2 } } },
+  { id: "city" as Profile, label: "Städtetrip", emoji: "🏛️", prefs: { base: "city", tMin: 12, tMax: 30, rainMax: 120, rdaysMax: 14, sunMin: 4, waterMin: 20, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
+  { id: "hike" as Profile, label: "Wandern", emoji: "🥾", prefs: { base: "hike", tMin: 8, tMax: 27, rainMax: 120, rdaysMax: 13, sunMin: 4, waterMin: 20, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
+  { id: "round" as Profile, label: "Rundreise", emoji: "🧭", prefs: { base: "round", tMin: 18, tMax: 34, rainMax: 160, rdaysMax: 15, sunMin: 5, waterMin: 22, w: { temp: 2, rain: 2, sun: 1, water: 0 } } },
+  { id: "cool" as Profile, label: "Kühl & klar", emoji: "🌌", prefs: { base: "cool", tMin: -15, tMax: 12, rainMax: 110, rdaysMax: 15, sunMin: 1, waterMin: 10, w: { temp: 2, rain: 1, sun: 1, water: 0 } } },
 ];
 export const DEFAULT_PREFS = PRESETS[0].prefs;
 
@@ -112,6 +115,11 @@ export function monthRanges(flags: boolean[]): string {
     } else i++;
   }
   return out.join(", ");
+}
+
+/** Rang-Score für die Top 5: Wetter dominiert, touristische Relevanz (1..3) gewichtet mit. */
+export function rankScore(weather: number, tourism: number) {
+  return weather * (0.7 + 0.1 * tourism);
 }
 
 export const samePrefs = (a: Prefs, b: Prefs) => JSON.stringify(a) === JSON.stringify(b);

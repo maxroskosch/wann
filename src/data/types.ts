@@ -14,5 +14,6 @@ export type Unit = {
   s: (number | null)[]; // Sonnenstunden pro Tag
   w: number[] | null; // Wassertemperatur °C (null = kein Meer in der Nähe)
   aa: 0 | 1 | 2; // Auswärtiges Amt: 0 keine, 1 Teilreisewarnung, 2 Reisewarnung
-  src: [string, number] | null; // Messstation (Name, Entfernung km), sonst Modell (NASA POWER)
+  src: [string, number] | null;
+  tr?: Partial<Record<"beach" | "city" | "hike" | "round" | "cool", number>>; // touristische Relevanz 1..3 je Profil // Messstation (Name, Entfernung km), sonst Modell (NASA POWER)
 };

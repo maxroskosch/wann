@@ -6,17 +6,17 @@ import DateSlider from "./components/DateSlider";
 import type { Unit } from "./data/types";
 import {
   DEFAULT_PREFS, MONTHS, MONTHS_LONG, PRESETS, RATING_LABEL, dayLabel, dayToPos, monthMidDay, monthRanges,
-  rate, samePrefs, score, valuesAt, type Prefs, type Rating, type Values,
+  rankScore, rate, samePrefs, score, valuesAt, type Prefs, type Rating, type Values,
 } from "./lib/score";
 
-const STORE_KEY = "wann.prefs.v3"; // v3: breitere Presets
+const STORE_KEY = "wann.prefs.v4"; // v4: Reiseprofil (base)
 
 function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      if (p && p.w) return { ...DEFAULT_PREFS, ...p, w: { ...DEFAULT_PREFS.w, ...p.w } };
+      if (p && p.w && p.base) return { ...DEFAULT_PREFS, ...p, w: { ...DEFAULT_PREFS.w, ...p.w } };
     }
   } catch { /* privater Modus */ }
   return DEFAULT_PREFS;
@@ -85,18 +85,29 @@ export default function App() {
     return c;
   }, [ratings]);
 
+  // Ohne Suche: Top 5 aus touristisch relevanten Regionen des Profils, max. eine pro Land.
+  // Mit Suche: alle Treffer nach Wetter sortiert.
   const ranking = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (data?.units ?? [])
-      .filter((u) => u.aa !== 2 || q)
-      .filter((u) => !q || u.n.toLowerCase().includes(q) || u.c.toLowerCase().includes(q) || (u.pl ?? "").toLowerCase().includes(q))
-      .map((u) => ({ u, ...scored[u.id] }))
-      .sort((a, b) => b.s - a.s);
-  }, [data, scored, query]);
+    const all = (data?.units ?? []).map((u) => ({ u, ...scored[u.id], t: u.tr?.[prefs.base] ?? 0 }));
+    if (q) {
+      return all
+        .filter(({ u }) => u.n.toLowerCase().includes(q) || u.c.toLowerCase().includes(q) || (u.pl ?? "").toLowerCase().includes(q))
+        .sort((a, b) => b.s - a.s)
+        .slice(0, 60);
+    }
+    const seen = new Set<string>();
+    return all
+      .filter(({ u, t }) => t > 0 && u.aa !== 2)
+      .sort((a, b) => rankScore(b.s, b.t) - rankScore(a.s, a.t))
+      .filter(({ u }) => (seen.has(u.iso) ? false : (seen.add(u.iso), true)))
+      .slice(0, 5);
+  }, [data, scored, query, prefs.base]);
 
   const select = (id: string | null) => { setSelected(id); if (id) setExpanded(true); };
   const unit = selected ? byId[selected] : null;
   const preset = PRESETS.find((p) => samePrefs(p.prefs, prefs));
+  const baseP = PRESETS.find((p) => p.id === prefs.base)!;
 
   // Jahresverlauf der Bewertung für die gewählte Einheit als Farbverlauf unter dem Schieber
   const strip = useMemo(() => {
@@ -115,8 +126,8 @@ export default function App() {
           <span className="tagline">beste Reisezeit, auf einen Blick</span>
         </div>
         <button className="prefs-btn" onClick={() => setShowPrefs(true)}>
-          <span aria-hidden>{preset?.emoji ?? "⚙️"}</span>
-          <span>{preset?.label ?? "Eigenes Profil"}</span>
+          <span aria-hidden>{baseP.emoji}</span>
+          <span>{baseP.label}{preset ? "" : " · angepasst"}</span>
           <span className="meta">{prefs.tMin}–{prefs.tMax}°C</span>
         </button>
       </header>
@@ -145,18 +156,18 @@ export default function App() {
         ) : (
           <div className="ranking">
             <div className="rank-head" onClick={() => setExpanded(true)}>
-              <h2>Top-Ziele am {dayLabel(day)}</h2>
-              <p>{counts.best} Regionen mit bester Reisezeit für dein Profil</p>
+              <h2>{query ? "Suchergebnisse" : `Top 5 am ${dayLabel(day)}`}</h2>
+              <p>{query ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Reiseziele mit dem passendsten Wetter, max. eins pro Land`}</p>
             </div>
             <input className="search" type="search" placeholder="Land, Region oder Ort suchen …" value={query}
               onFocus={() => setExpanded(true)} onChange={(e) => setQuery(e.target.value)} />
             <ol className="list">
-              {ranking.slice(0, 60).map(({ u, v, s }, i) => (
+              {ranking.map(({ u, v, s, t }, i) => (
                 <li key={u.id}>
                   <button onClick={() => select(u.id)}>
                     <span className="rank">{i + 1}</span>
                     <span className="nm">
-                      <b>{u.n}</b>
+                      <b>{u.n}{t > 0 && !query ? <span className="stars" title="Touristische Relevanz für dein Profil">{"★".repeat(t)}</span> : null}</b>
                       <small>{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ?? ""}</small>
                     </span>
                     <span className="vals">{fmt(v.t)}° · {fmt(v.d)} RT{v.w != null ? ` · ${fmt(v.w)}° 🌊` : ""}</span>
@@ -165,9 +176,12 @@ export default function App() {
                 </li>
               ))}
             </ol>
+            {!query && ranking.length === 0 && <p className="hint">Für dieses Datum passt aktuell kein beliebtes Ziel zu deinem Profil.</p>}
+            {!query && <p className="hint">Alle {counts.best} Regionen mit bester Reisezeit siehst du grün auf der Karte. Über die Suche findest du jede Region.</p>}
             <p className="foot">
               Daten: Messstationen via Meteostat (CC BY-NC 4.0), ergänzt durch NASA POWER (Tageswerte 2005 bis 2024),
               Wassertemperatur NOAA OISST (1991 bis 2020). RT = Regentage mit mindestens 1 mm.
+              Sterne: redaktionelle Einstufung der touristischen Relevanz je Reiseprofil.
               Grau: Länder mit Reisewarnung des Auswärtigen Amts (bei jedem Deploy aktualisiert), nicht im Ranking.
             </p>
           </div>

@@ -311,3 +311,5 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius
 html { -webkit-text-size-adjust: 100%; }
 body { -webkit-tap-highlight-color: transparent; position: fixed; inset: 0; }
 button, .ds-track { -webkit-user-select: none; user-select: none; }
+
+.stars { color: var(--good); font-size: 11px; letter-spacing: -1px; margin-left: 4px; }

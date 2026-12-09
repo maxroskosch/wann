@@ -2,6 +2,7 @@
 // und schreibt das kompakte Datenpaket für die App nach public/data/units.json.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import countries from "i18n-iso-countries";
+import { loadTourism } from "./tourism.mjs";
 import de from "i18n-iso-countries/langs/de.json" with { type: "json" };
 
 countries.registerLocale(de);
@@ -94,6 +95,60 @@ for (const p of pts) {
     aa: W.has(iso3(p)) ? 2 : P.has(iso3(p)) ? 1 : 0,
   });
 }
+// Touristische Relevanz je Reiseprofil (data/tourism.txt)
+const { tourism, problems } = loadTourism(out);
+problems.forEach((p) => console.warn("Tourismus:", p));
+for (const u of out) if (tourism[u.id]) u.tr = tourism[u.id];
+
+// Reisenamen statt Verwaltungsnamen (nach der Tourismus-Zuordnung, die auf Verwaltungsnamen basiert)
+const TRAVEL_NAME = {
+  "PHL:MIMAROPA": "Palawan & Mindoro", "PHL:Central Visayas": "Cebu & Bohol", "PHL:Western Visayas": "Boracay & Panay",
+  "VNM:Kiên Giang": "Phu Quoc (Kiên Giang)", "VNM:Khánh Hòa": "Nha Trang (Khánh Hòa)", "VNM:Quảng Nam": "Hoi An (Quảng Nam)",
+  "VNM:Quảng Ninh": "Halong-Bucht (Quảng Ninh)", "VNM:Lào Cai": "Sapa (Lào Cai)", "VNM:Thừa Thiên-Huế": "Huế",
+  "EGY:al-Bahr al-ahmar": "Rotes Meer (Hurghada)", "EGY:Dschanub Sina": "Südsinai (Sharm el-Sheikh)", "EGY:al-Uqsur": "Luxor",
+  "EGY:al-Qahira": "Kairo", "EGY:Aswan": "Assuan",
+  "BWA:North West": "Okavango-Delta", "KEN:Rift Valley": "Masai Mara & Rift Valley", "KEN:Coast": "Kenias Küste (Mombasa)",
+  "TZA:Arusha": "Arusha & Ngorongoro", "TZA:Mara": "Serengeti (Mara)", "TZA:Manyara": "Tarangire & Manyara",
+  "TZA:Zanzibar North": "Sansibar Nord", "TZA:Zanzibar Central/South": "Sansibar Süd", "TZA:Zanzibar Urban/West": "Sansibar Stone Town",
+  "NAM:Erongo": "Swakopmund & Küste", "NAM:Kunene": "Damaraland & Kaokoveld", "NAM:Oshikoto": "Etosha", "NAM:Hardap": "Sossusvlei & Namib",
+  "ZAF:Westkap": "Westkap (Kapstadt)", "ZAF:Mpumalanga": "Krüger-Park (Mpumalanga)", "MDG:Diana": "Nosy Be (Diana)", "MDG:Menabe": "Baobab-Allee (Menabe)",
+  "NPL:Gandaki": "Annapurna (Gandaki)", "NPL:Sagarmatha": "Everest-Region", "NPL:Bagmati": "Kathmandu-Tal",
+  "CHL:Magallanes y de la Antártica Chilena": "Patagonien (Chile)", "ARG:Santa Cruz": "Patagonien (Argentinien)", "CHL:Antofagasta": "Atacama-Wüste",
+  "CHL:los Lagos": "Seengebiet (Los Lagos)", "ARG:Tierra del Fuego": "Feuerland", "BOL:Potosí": "Salar de Uyuni (Potosí)", "PER:Puno": "Titicacasee (Puno)",
+  "ISL:Suðurland": "Südisland", "ISL:Norðurland eystra": "Nordisland (Akureyri)", "ISL:Vestfirðir": "Westfjorde", "ISL:Austurland": "Ostisland",
+  "NOR:Troms": "Tromsø (Troms)", "NOR:Finnmark": "Nordkap (Finnmark)", "NOR:Nordland": "Lofoten (Nordland)", "NOR:Sogn og Fjordane": "Fjordnorwegen",
+  "NOR:Hordaland": "Bergen & Hardanger", "NOR:Møre og Romsdal": "Geiranger (Møre og Romsdal)", "SWE:Norrbottens län": "Schwedisch-Lappland",
+  "FIN:Lappland": "Finnisch-Lappland", "ITA:Trentino-Alto Adige": "Südtirol & Trentino", "ITA:Sicily": "Sizilien", "ITA:Apulia": "Apulien",
+  "FRA:Auvergne-Rhône-Alpes": "Französische Alpen", "FRA:Provence-Alpes-Côte-d'Azur": "Provence & Côte d'Azur", "FRA:Corse": "Korsika",
+  "FRA:Île-de-France": "Paris (Île-de-France)", "GRC:Südliche Ägäis": "Kykladen & Dodekanes", "GRC:Attika": "Athen (Attika)",
+  "HRV:Gespanschaft Split-Dalmatien": "Split & Mitteldalmatien", "HRV:Gespanschaft Dubrovnik-Neretva": "Dubrovnik", "HRV:Gespanschaft Istrien": "Istrien",
+  "HRV:Gespanschaft Zadar": "Zadar", "HRV:Gespanschaft Šibenik-Knin": "Šibenik", "HRV:Gespanschaft Lika-Senj": "Plitvicer Seen (Lika-Senj)",
+  "PRT:Faro": "Algarve", "PRT:Lissabon": "Lissabon", "TUR:Muğla": "Bodrum & Fethiye (Muğla)", "TUR:Nevşehir": "Kappadokien", "TUR:Aydın": "Kuşadası (Aydın)",
+  "TUN:Medenine": "Djerba (Medenine)", "TUN:Tozeur": "Tozeur & Sahara",
+  "MAR:Marrakesch-Tensift-Al Haouz": "Marrakesch & Hoher Atlas", "MAR:Souss-Massa-Draâ": "Agadir & Souss-Massa", "MAR:Fès-Boulemane": "Fès",
+  "MAR:Meknès-Tafilalet": "Meknès & Merzouga", "LKA:Mahanuvara": "Kandy", "LKA:Matale": "Sigiriya & Dambulla (Matale)", "LKA:Galle": "Galle & Südküste",
+  "LKA:Nuwara Eliya": "Hochland (Nuwara Eliya)", "LKA:Badulla": "Ella (Badulla)", "IDN:Nusa Tenggara Barat": "Lombok", "IDN:Nusa Tenggara Timur": "Flores & Komodo",
+  "IDN:Jawa Timur": "Ostjava (Bromo, Ijen)", "MYS:Kedah": "Langkawi (Kedah)", "MYS:Sabah": "Borneo (Sabah)", "OMN:Dhofar": "Salalah (Dhofar)",
+  "OMN:Ad-Dachiliyya": "Nizwa & Hadschar-Gebirge", "OMN:Maskat": "Maskat", "THA:Surat Thani": "Koh Samui (Surat Thani)", "THA:Trat": "Koh Chang (Trat)",
+  "THA:Phangnga": "Khao Lak (Phangnga)", "THA:Chonburi": "Pattaya (Chonburi)", "JPN:Präfektur Kyōto": "Kyōto", "JPN:Präfektur Osaka": "Osaka",
+  "JPN:Präfektur Hiroshima": "Hiroshima", "JPN:Präfektur Nagano": "Japanische Alpen (Nagano)", "JPN:Präfektur Nara": "Nara",
+  "JPN:Präfektur Kagoshima": "Yakushima & Kagoshima", "JPN:Präfektur Yamanashi": "Fuji (Yamanashi)", "JPN:Präfektur Okinawa": "Okinawa",
+  "CHN:Guangxi": "Guilin & Yangshuo (Guangxi)", "CHN:Shaanxi": "Xi'an (Shaanxi)", "IND:Uttar Pradesh": "Agra & Varanasi (Uttar Pradesh)",
+  "COL:Bolívar": "Cartagena (Bolívar)", "COL:del Magdalena": "Tayrona & Santa Marta", "COL:del Quindío": "Kaffeezone (Quindío)", "COL:Antioquia": "Medellín (Antioquia)",
+  "MEX:Quintana Roo": "Cancún & Tulum (Quintana Roo)", "MEX:Yucatán": "Mérida & Yucatán", "CUB:Matanzas": "Varadero (Matanzas)",
+  "CUB:Sancti Spíritus": "Trinidad (Sancti Spíritus)", "CUB:Pinar del Río": "Viñales (Pinar del Río)", "CRI:Alajuela": "Arenal (Alajuela)",
+  "CRI:Guanacaste": "Guanacaste", "ECU:Galápagos": "Galápagos", "ECU:Cotopaxi": "Cotopaxi", "USA:Arizona": "Arizona (Grand Canyon)",
+  "USA:Utah": "Utah (Nationalparks)", "UZB:Samarqand": "Samarkand", "UZB:Buchara": "Buchara", "UZB:Xorazm": "Chiwa (Xorazm)", "USA:Kalifornien": "Kalifornien", "KEN:Coast ": "", "BRA:Bahia": "Bahia (Salvador)",
+  "AUS:Queensland": "Queensland (Great Barrier Reef)", "AUS:Northern Territory": "Red Centre & Top End", "NZL:Otago": "Queenstown & Otago",
+};
+let renamed = 0;
+for (const u of out) {
+  const nn = TRAVEL_NAME[`${u.iso}:${u.n}`];
+  if (nn) { u.n = nn; renamed++; }
+}
+console.log(renamed, "Regionen mit Reisenamen");
+console.log(Object.keys(tourism).length, "Regionen touristisch eingestuft");
+
 mkdirSync("public/data", { recursive: true });
 writeFileSync("public/data/units.json", JSON.stringify(out));
 writeFileSync("public/data/meta.json", JSON.stringify({ warningsUpdated: warn.updated }));

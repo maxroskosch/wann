@@ -9,6 +9,7 @@ Beste Reisezeit, auf einen Blick. Mobile Weltkarte, die rund 1.650 Länder und R
 * Regionen statt nur Länder: Bundesstaaten/Provinzen für große oder klimatisch vielfältige Länder (USA, Brasilien, Indien, Thailand, Australien, …), Großregionen für Spanien, Italien, Frankreich, UK, Philippinen
 * Kriterien: Tageshöchsttemperatur, Niederschlag, Regentage, Sonnenstunden, Wassertemperatur. Jedes Kriterium mit Gewichtung (Egal, Wichtig, Sehr wichtig)
 * Presets: Strand, Städtetrip, Wandern, Rundreise, Kühl & klar
+* Top 5 je Datum: beliebte Reiseziele des gewählten Profils (redaktionell eingestuft in `data/tourism.txt`, 1 bis 3 Sterne), gerankt nach Wetter × Relevanz, max. eins pro Land
 * Detailansicht: Bewertung pro Monat, Klimadiagramm, Klimatabelle
 * Präferenzen lokal gespeichert, Datum und Region in der URL (teilbar)
 
@@ -30,6 +31,10 @@ Je Region wird der Referenzort (größte Stadt) abgefragt. Monate, in denen die 
 2. `scripts/coast_flags.py` markiert Regionen am Meer (TopoJSON-Bögen, die nur eine Region nutzt, sind Küste).
 3. GitHub Action **Klimadaten aktualisieren** (`.github/workflows/climate.yml`) ruft `fetch_stations.py` und `fetch_climate.py` auf und committet `data/stations.json` und `data/climate.json`.
 4. `scripts/build_data.mjs` läuft vor jedem Build und erzeugt `public/data/units.json`.
+
+## Touristische Relevanz
+
+`data/tourism.txt` stuft rund 380 Regionen je Profil (Strand, Städtetrip, Wandern, Rundreise, Kühl & klar) mit 1 bis 3 ein. Rang-Score für die Top 5: `Wetter × (0,7 + 0,1 × Sterne)`. Nicht eingestufte Regionen werden auf der Karte bewertet, erscheinen aber nicht in den Top 5. Ergänzen: Zeile `ISO3:Regionsname=Stufe` im passenden Abschnitt; der Build meldet Tippfehler.
 
 ## Bewertung (`src/lib/score.ts`)
 

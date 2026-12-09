@@ -24,7 +24,7 @@ function Importance({ value, onChange }: { value: Weight; onChange: (w: Weight) 
 export default function PrefsPanel({ prefs, onChange, onClose }: Props) {
   const set = (patch: Partial<Prefs>) => onChange({ ...prefs, ...patch });
   const setW = (k: Key, v: Weight) => onChange({ ...prefs, w: { ...prefs.w, [k]: v } });
-  const active = PRESETS.find((p) => samePrefs(p.prefs, prefs))?.id;
+  const active = prefs.base;
   const off = (k: Key) => (prefs.w[k] === 0 ? " off" : "");
 
   return (
@@ -42,6 +42,10 @@ export default function PrefsPanel({ prefs, onChange, onClose }: Props) {
             </button>
           ))}
         </div>
+
+        {!samePrefs(PRESETS.find((p) => p.id === prefs.base)!.prefs, prefs) && (
+          <p className="hint">Angepasst. Das Profil bestimmt weiter, welche Reiseziele in den Top 5 erscheinen. <button className="ghost" onClick={() => onChange(PRESETS.find((p) => p.id === prefs.base)!.prefs)}>Zurücksetzen</button></p>
+        )}
 
         <div className={`crit${off("temp")}`}>
           <div className="crit-head"><h3>🌡️ Temperatur tagsüber</h3><Importance value={prefs.w.temp} onChange={(v) => setW("temp", v)} /></div>
