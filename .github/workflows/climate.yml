@@ -1,0 +1,29 @@
+name: Klimadaten aktualisieren
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["data/points.json", "scripts/fetch_climate.py"]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install netCDF4 numpy
+      - name: Klimawerte laden (NASA POWER, NOAA OISST)
+        run: python scripts/fetch_climate.py data/points.json data/climate.json
+      - name: Ergebnis committen
+        run: |
+          git config user.name "wann-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/climate.json
+          git diff --cached --quiet || git commit -m "Klimadaten aktualisiert"
+          git pull --rebase
+          git push
