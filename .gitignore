@@ -3,3 +3,4 @@ dist
 .vercel
 .DS_Store
 public/data/units.json
+public/data/meta.json

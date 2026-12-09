@@ -10,7 +10,39 @@ const clim = JSON.parse(readFileSync("data/climate.json", "utf8"));
 let stations = {};
 try { stations = JSON.parse(readFileSync("data/stations.json", "utf8")); } catch { console.warn("keine Stationsdaten, nur NASA POWER"); }
 
-// Stationsmesswert bevorzugen, Lücken mit Modellwert füllen
+// ---- Bias-Korrektur des Modells (NASA POWER) anhand der Regionen mit vollständiger Stationsreihe ----
+// Kleinste Quadrate: y = X·b (Normalgleichungen, 3 Parameter)
+function lsq(X, y) {
+  const n = X[0].length, A = Array.from({ length: n }, () => Array(n + 1).fill(0));
+  X.forEach((row, k) => { for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) A[i][j] += row[i] * row[j]; A[i][n] += row[i] * y[k]; } });
+  for (let i = 0; i < n; i++) {
+    for (let r = i + 1; r < n; r++) { const f = A[r][i] / A[i][i]; for (let c = i; c <= n; c++) A[r][c] -= f * A[i][c]; }
+  }
+  const b = Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) b[i] = (A[i][n] - A[i].slice(i + 1, n).reduce((s, v, j) => s + v * b[i + 1 + j], 0)) / A[i][i];
+  return b;
+}
+const coastOf = Object.fromEntries(pts.map((p) => [p.id, p.coast ? 1 : 0]));
+const complete = (a) => a && a.every((v) => v != null);
+const fRd = (id, m) => [clim[id].rdays[m], Math.sqrt(clim[id].rain[m]), 1];
+const fT = (id, m) => [clim[id].tmax[m], coastOf[id] ?? 0, 1];
+const Xr = [], yr = [], Xt = [], yt = [];
+for (const [id, st] of Object.entries(stations)) {
+  if (!clim[id]) continue;
+  for (let m = 0; m < 12; m++) {
+    if (complete(st.rdays)) { Xr.push(fRd(id, m)); yr.push(st.rdays[m]); }
+    if (complete(st.tmax)) { Xt.push(fT(id, m)); yt.push(st.tmax[m]); }
+  }
+}
+const bR = Xr.length > 100 ? lsq(Xr, yr) : [1, 0, 0];
+const bT = Xt.length > 100 ? lsq(Xt, yt) : [1, 0, 0];
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+console.log("Korrektur Regentage:", bR.map((v) => v.toFixed(3)).join(" "), "| Temperatur:", bT.map((v) => v.toFixed(3)).join(" "));
+const modelRd = (id) => clim[id].rdays.map((_, m) => Math.round(Math.max(0, dot(bR, fRd(id, m))) * 10) / 10);
+const modelT = (id) => clim[id].tmax.map((_, m) => Math.round(dot(bT, fT(id, m)) * 10) / 10);
+
+// Stationswert bevorzugen. Regen nur als ganzer Block von der Station (sonst mischen sich
+// gemessene Regenmonate mit Modell-Trockenmonaten); einzelne Lücken mit korrigiertem Modell füllen.
 const merge = (st, model) => model.map((v, i) => (st && st[i] != null ? st[i] : v));
 const full = (a) => a && a.filter((v) => v != null).length >= 10;
 
@@ -53,7 +85,9 @@ for (const p of pts) {
   name = NAME_FIX[name] ?? name;
   out.push({
     id: p.id, iso: p.iso, k: p.kind[0], n: name, c: country, pl: p.place, la: p.lat, lo: p.lon,
-    t: merge(st?.tmax, c.tmax), r: merge(st?.rain, c.rain), d: merge(st?.rdays, c.rdays),
+    t: merge(st?.tmax, modelT(p.id)),
+    r: full(st?.rain) && full(st?.rdays) ? merge(st.rain, c.rain) : c.rain,
+    d: full(st?.rain) && full(st?.rdays) ? merge(st.rdays, modelRd(p.id)) : modelRd(p.id),
     s: full(st?.sun) ? merge(st.sun, c.sun) : c.sun,
     w: p.coast === false ? null : (c.water ?? null),
     src: st ? [st.name, st.dist_km] : null,
