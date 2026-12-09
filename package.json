@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "description": "wann. Interaktive Weltkarte für die beste Reisezeit",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
+    "dev": "node scripts/build_data.mjs && vite",
+    "build": "node scripts/build_data.mjs && tsc && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -1,73 +1,92 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { geoNaturalEarth1, geoPath } from "d3-geo";
-import { zoom as d3zoom, zoomIdentity, type ZoomTransform, type ZoomBehavior } from "d3-zoom";
+import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from "d3-zoom";
 import { select } from "d3-selection";
 import "d3-transition";
-import { feature } from "topojson-client";
-import type { Feature, FeatureCollection, Geometry } from "geojson";
-import countries from "i18n-iso-countries";
-import topo from "world-atlas/countries-110m.json";
-import { DESTS, DEST_BY_ID } from "../data/climate";
+import { feature, mesh } from "topojson-client";
+import type { Unit } from "../data/types";
 import type { Rating } from "../lib/score";
 
 const W = 960;
 const H = 500;
 
 type Props = {
+  topo: any;
+  units: Unit[];
   ratings: Record<string, Rating>;
   selected: string | null;
   onSelect: (id: string | null) => void;
 };
 
-// Kosovo & Nordzypern haben in world-atlas keine ISO-Nummer
-const NAME_FALLBACK: Record<string, string> = { Kosovo: "XKX", "N. Cyprus": "CYP", Somaliland: "SOM" };
+/** Pfade werden einmal berechnet; beim Schieben ändert sich nur das Fill-Attribut. */
+const Shapes = memo(function Shapes({ shapes, ratings, onSelect }: {
+  shapes: { id: string; d: string }[]; ratings: Record<string, Rating>; onSelect: (id: string) => void;
+}) {
+  return (
+    <g className="units">
+      {shapes.map((s) => (
+        <path key={s.id} d={s.d} className="unit" fill={ratings[s.id] ? `var(--${ratings[s.id]})` : "var(--none)"}
+          onClick={(e) => { e.stopPropagation(); onSelect(s.id); }} />
+      ))}
+    </g>
+  );
+});
 
-export default function WorldMap({ ratings, selected, onSelect }: Props) {
+export default function WorldMap({ topo, units, ratings, selected, onSelect }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const gRef = useRef<SVGGElement>(null);
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>();
-  const [t, setT] = useState<ZoomTransform>(zoomIdentity);
-  const [px, setPx] = useState(1); // viewBox-Einheiten → CSS-Pixel
+  const [k, setK] = useState(1); // Zoomfaktor × viewBox-Skalierung, für Markergrößen
+  const pxRef = useRef(1);
 
-  const { shapes, markers } = useMemo(() => {
-    const fc = feature(topo as any, (topo as any).objects.countries) as unknown as FeatureCollection<Geometry, { name: string }>;
-    const feats = fc.features.filter((f) => f.id !== "010"); // ohne Antarktis
-    const projection = geoNaturalEarth1().fitExtent([[8, 8], [W - 8, H - 8]], { type: "FeatureCollection", features: feats } as any);
+  const geo = useMemo(() => {
+    const obj = topo.objects.units;
+    const fc = feature(topo, obj) as any;
+    const projection = geoNaturalEarth1().fitExtent([[8, 8], [W - 8, H - 8]], fc);
     const path = geoPath(projection);
-    const seen = new Set<string>();
-    const shapes = feats.map((f: Feature<Geometry, { name: string }>) => {
-      const iso = (f.id && countries.numericToAlpha3(String(f.id))) || NAME_FALLBACK[f.properties.name] || "";
-      seen.add(iso);
-      return { iso, d: path(f) || "", name: f.properties.name };
+    const known = new Set(units.map((u) => u.id));
+    const shapes: { id: string; d: string }[] = [];
+    const withShape = new Set<string>();
+    for (const f of fc.features) {
+      const id = f.properties.id;
+      const d = path(f);
+      if (!d || !known.has(id)) continue;
+      shapes.push({ id, d });
+      // Nur winzige Inselstaaten bekommen zusätzlich einen Punkt (Provinzen/Stadtstaaten nicht)
+      if (path.area(f) > 1.2 || !id.length || id.length > 3) withShape.add(id);
+    }
+    const borders = path(mesh(topo, obj, (a: any, b: any) => a !== b && a.properties.iso !== b.properties.iso)) || "";
+    const regionLines = path(mesh(topo, obj, (a: any, b: any) => a !== b && a.properties.iso === b.properties.iso)) || "";
+    // Kleine Inseln und Stadtstaaten zusätzlich als antippbare Punkte
+    const markers = units.filter((u) => !withShape.has(u.id)).map((u) => {
+      const [x, y] = projection([u.lo, u.la]) || [0, 0];
+      return { id: u.id, x, y };
     });
-    // Marker: Regionen + Länder, die in der 110m-Karte zu klein sind
-    const markers = DESTS.filter((d) => d.parent || !seen.has(d.id)).map((d) => {
-      const [x, y] = projection([d.lon, d.lat]) || [0, 0];
-      return { id: d.id, x, y, region: !!d.parent };
-    });
-    return { shapes, markers };
-  }, []);
+    return { shapes, borders, regionLines, markers };
+  }, [topo, units]);
 
   useEffect(() => {
     const svg = select(svgRef.current!);
+    let raf = 0;
     const z = d3zoom<SVGSVGElement, unknown>()
-      .scaleExtent([1, 10])
       .translateExtent([[0, 0], [W, H]])
-      .on("zoom", (e) => setT(e.transform));
+      .on("zoom", (e) => {
+        gRef.current?.setAttribute("transform", e.transform.toString());
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => setK(e.transform.k * pxRef.current));
+      });
     zoomRef.current = z;
-    // Die SVG füllt den Container ("slice"): auf Hochformat ist nur ein Ausschnitt sichtbar.
-    // Damit Pan/Zoom korrekt rechnet, wird der sichtbare Bereich als Zoom-Extent gesetzt.
+    // Die SVG füllt den Container (slice). Sichtbarer Bereich = Zoom-Extent, damit Pan korrekt rechnet.
     const fit = () => {
       const el = svgRef.current!;
       const cw = el.clientWidth || W, ch = el.clientHeight || H;
       const s = Math.max(cw / W, ch / H);
       const vw = cw / s, vh = ch / s;
       const x0 = (W - vw) / 2, y0 = (H - vh) / 2;
-      z.extent([[x0, y0], [x0 + vw, y0 + vh]]);
+      pxRef.current = s;
       const minK = Math.min(1, vw / W);
-      z.scaleExtent([minK, 10]);
-      setPx(s);
+      z.extent([[x0, y0], [x0 + vw, y0 + vh]]).scaleExtent([minK, 40]);
       svg.call(z.transform, zoomIdentity);
-      // Hochformat: etwas herauszoomen, damit Kontinente als Ganzes sichtbar sind
       if (minK < 1) svg.call(z.scaleTo, Math.max(minK, 0.62));
     };
     svg.call(z).on("dblclick.zoom", null);
@@ -78,62 +97,36 @@ export default function WorldMap({ ratings, selected, onSelect }: Props) {
   }, []);
 
   const zoomBy = (f: number) => {
-    if (!svgRef.current || !zoomRef.current) return;
-    select(svgRef.current).transition().duration(250).call(zoomRef.current.scaleBy as any, f);
+    if (svgRef.current && zoomRef.current) select(svgRef.current).transition().duration(250).call(zoomRef.current.scaleBy as any, f);
   };
   const reset = () => {
-    if (!svgRef.current || !zoomRef.current) return;
-    select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleTo as any, 0.0001);
+    if (svgRef.current && zoomRef.current) select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleTo as any, 0.0001);
   };
 
-  const fillFor = (id: string) => {
-    const r = ratings[id];
-    return r ? `var(--${r})` : "var(--none)";
-  };
+  const selShape = selected ? geo.shapes.find((s) => s.id === selected) : null;
 
-  const k = t.k * px; // für Marker in Bildschirmpixeln
   return (
     <div className="map-wrap">
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${W} ${H}`}
-        className="map"
-        preserveAspectRatio="xMidYMid slice"
-        role="img"
-        aria-label="Weltkarte mit Reisezeit-Bewertung"
-        onClick={(e) => { if (e.target === e.currentTarget) onSelect(null); }}
-      >
-        <rect width={W} height={H} fill="transparent" onClick={() => onSelect(null)} />
-        <g transform={t.toString()}>
-          {shapes.map((s, i) => {
-            const has = !!DEST_BY_ID[s.iso];
-            return (
-              <path
-                key={i}
-                d={s.d}
-                className={`country${has ? " has" : ""}${selected === s.iso ? " sel" : ""}`}
-                fill={has ? fillFor(s.iso) : "var(--none)"}
-                onClick={(e) => { e.stopPropagation(); if (has) onSelect(s.iso); }}
-              >
-                <title>{DEST_BY_ID[s.iso]?.name ?? s.name}</title>
-              </path>
-            );
-          })}
-          {markers.map((m) => (
+      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="map"
+        role="img" aria-label="Weltkarte mit Reisezeit-Bewertung" onClick={() => onSelect(null)}>
+        <g ref={gRef}>
+          <Shapes shapes={geo.shapes} ratings={ratings} onSelect={onSelect} />
+          <path d={geo.regionLines} className="region-lines" />
+          <path d={geo.borders} className="borders" />
+          {selShape && <path d={selShape.d} className="sel-outline" />}
+          {geo.markers.map((m) => (
             <g key={m.id} transform={`translate(${m.x},${m.y})`} className={`marker${selected === m.id ? " sel" : ""}`}
               onClick={(e) => { e.stopPropagation(); onSelect(m.id); }}>
-              <circle r={16 / k} fill="transparent" />
-              <circle r={(m.region ? 6.5 : 5.5) / k} fill={fillFor(m.id)} strokeWidth={(selected === m.id ? 2.5 : 1.5) / k}
-                className={m.region ? "dot region" : "dot"} />
-              <title>{DEST_BY_ID[m.id].name}</title>
+              <circle r={14 / k} fill="transparent" />
+              <circle r={5 / k} fill={ratings[m.id] ? `var(--${ratings[m.id]})` : "var(--none)"} strokeWidth={(selected === m.id ? 2.5 : 1.3) / k} className="dot" />
             </g>
           ))}
         </g>
       </svg>
       <div className="zoom-ctrl">
-        <button aria-label="Hineinzoomen" onClick={() => zoomBy(1.6)}>+</button>
-        <button aria-label="Herauszoomen" onClick={() => zoomBy(1 / 1.6)}>−</button>
-        <button aria-label="Ansicht zurücksetzen" onClick={reset} className="small">⟲</button>
+        <button aria-label="Hineinzoomen" onClick={() => zoomBy(1.8)}>+</button>
+        <button aria-label="Herauszoomen" onClick={() => zoomBy(1 / 1.8)}>−</button>
+        <button aria-label="Ganze Welt" onClick={reset} className="small">⟲</button>
       </div>
     </div>
   );
