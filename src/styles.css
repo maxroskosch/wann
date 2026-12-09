@@ -298,3 +298,11 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius
 .seg button.on { background: var(--ink); color: var(--paper); }
 .list .vals { white-space: nowrap; }
 .hint.src { margin: -2px 0 8px; }
+
+/* Reisewarnungen */
+.sw.none { background: repeating-linear-gradient(45deg, var(--none), var(--none) 2px, #bdb5a5 2px, #bdb5a5 4px); }
+.pill.warn { background: var(--none); color: var(--ink); }
+.verdict.none { background: var(--none); color: var(--ink); }
+.aa-banner { display: block; margin: 12px 0 -2px; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4;
+  background: #fbf1d9; color: var(--ink); text-decoration: none; border: 1px solid #ecd9a6; }
+.aa-banner.full { background: #f6e1db; border-color: #e3b5a8; }

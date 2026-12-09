@@ -25,7 +25,7 @@ const Shapes = memo(function Shapes({ shapes, ratings, onSelect }: {
   return (
     <g className="units">
       {shapes.map((s) => (
-        <path key={s.id} d={s.d} className="unit" fill={ratings[s.id] ? `var(--${ratings[s.id]})` : "var(--none)"}
+        <path key={s.id} d={s.d} className={ratings[s.id] ? "unit" : "unit warn"} fill={ratings[s.id] ? `var(--${ratings[s.id]})` : "url(#hatch)"}
           onClick={(e) => { e.stopPropagation(); onSelect(s.id); }} />
       ))}
     </g>
@@ -109,6 +109,12 @@ export default function WorldMap({ topo, units, ratings, selected, onSelect }: P
     <div className="map-wrap">
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="map"
         role="img" aria-label="Weltkarte mit Reisezeit-Bewertung" onClick={() => onSelect(null)}>
+        <defs>
+          <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="4" height="4" fill="var(--none)" />
+            <line x1="0" y1="0" x2="0" y2="4" stroke="#bdb5a5" strokeWidth="1.6" />
+          </pattern>
+        </defs>
         <g ref={gRef}>
           <Shapes shapes={geo.shapes} ratings={ratings} onSelect={onSelect} />
           <path d={geo.regionLines} className="region-lines" />

@@ -75,9 +75,9 @@ export default function App() {
 
   const ratings = useMemo(() => {
     const r: Record<string, Rating> = {};
-    for (const id in scored) r[id] = rate(scored[id].s);
+    for (const id in scored) if (byId[id]?.aa !== 2) r[id] = rate(scored[id].s);
     return r;
-  }, [scored]);
+  }, [scored, byId]);
 
   const counts = useMemo(() => {
     const c = { best: 0, good: 0, bad: 0 };
@@ -88,6 +88,7 @@ export default function App() {
   const ranking = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data?.units ?? [])
+      .filter((u) => u.aa !== 2 || q)
       .filter((u) => !q || u.n.toLowerCase().includes(q) || u.c.toLowerCase().includes(q) || (u.pl ?? "").toLowerCase().includes(q))
       .map((u) => ({ u, ...scored[u.id] }))
       .sort((a, b) => b.s - a.s);
@@ -132,6 +133,7 @@ export default function App() {
           <span><i className="sw best" />Beste <b>{counts.best}</b></span>
           <span><i className="sw good" />Gut <b>{counts.good}</b></span>
           <span><i className="sw bad" />Schlecht <b>{counts.bad}</b></span>
+          <span><i className="sw none" />Reisewarnung</span>
         </div>
       </main>
 
@@ -158,7 +160,7 @@ export default function App() {
                       <small>{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ?? ""}</small>
                     </span>
                     <span className="vals">{fmt(v.t)}° · {fmt(v.d)} RT{v.w != null ? ` · ${fmt(v.w)}° 🌊` : ""}</span>
-                    <span className={`pill ${rate(s)}`}>{Math.round(s * 100)}</span>
+                    {u.aa === 2 ? <span className="pill warn">⚠</span> : <span className={`pill ${rate(s)}`}>{Math.round(s * 100)}</span>}
                   </button>
                 </li>
               ))}
@@ -166,6 +168,7 @@ export default function App() {
             <p className="foot">
               Daten: Messstationen via Meteostat (CC BY-NC 4.0), ergänzt durch NASA POWER (Tageswerte 2005 bis 2024),
               Wassertemperatur NOAA OISST (1991 bis 2020). RT = Regentage mit mindestens 1 mm.
+              Grau: Länder mit Reisewarnung des Auswärtigen Amts (bei jedem Deploy aktualisiert), nicht im Ranking.
             </p>
           </div>
         )}
@@ -199,7 +202,14 @@ function Detail({ u, day, prefs, v, s, onDay, onBack }: {
         <p className="sub">{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ? `Referenzort ${u.pl}` : "Gebietsmitte"}</p>
       </div>
 
-      <div className={`verdict ${cur}`}>
+      {u.aa > 0 && (
+        <a className={`aa-banner${u.aa === 2 ? " full" : ""}`} target="_blank" rel="noreferrer"
+          href="https://www.auswaertiges-amt.de/de/ReiseUndSicherheit/10.2.8Reisewarnungen">
+          <b>{u.aa === 2 ? "⚠ Reisewarnung" : "Teilreisewarnung"}</b> des Auswärtigen Amts für {u.c}.
+          {u.aa === 2 ? " Von Reisen wird abgeraten." : " Einzelne Landesteile betroffen."} Details beim Auswärtigen Amt ↗
+        </a>
+      )}
+      <div className={`verdict ${u.aa === 2 ? "none" : cur}`}>
         <span className="v-label">{dayLabel(day)}: {RATING_LABEL[cur]} <small>({Math.round(s * 100)})</small></span>
         <div className="v-grid">
           <span><b>{fmt(v.t)}°</b>Luft</span>

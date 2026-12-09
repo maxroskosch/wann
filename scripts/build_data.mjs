@@ -18,6 +18,30 @@ const full = (a) => a && a.filter((v) => v != null).length >= 10;
 const DROP = /^(PGA|CLP|ATC|CSI|UMI|IOT|NZL-the-snares|NZL-three-kings-islands|NZL-kermadec-islands|CHN-paracel-islands|.*-99)$/;
 const NAME_FIX = { "Autonome Madeira": "Madeira", "Autonome Azoren": "Azoren", "Canary Is.": "Kanaren", "Islas Baleares": "Balearen", "Andalucía": "Andalusien", "Cataluña": "Katalonien", "Toscana": "Toskana", "Sicilia": "Sizilien", "Sardegna": "Sardinien", "Puglia": "Apulien", "Lombardia": "Lombardei", "Piemonte": "Piemont", "Calabria": "Kalabrien", "Campania": "Kampanien" };
 
+// Reisewarnungen des Auswärtigen Amts (Open Data), bei jedem Build frisch geladen.
+// warning = Reisewarnung fürs ganze Land (ausgegraut), partial = Teilreisewarnung (Hinweis).
+let warn = { updated: null, warning: [], partial: [] };
+try {
+  const res = await fetch("https://www.auswaertiges-amt.de/opendata/travelwarning", { signal: AbortSignal.timeout(15000) });
+  const { response } = await res.json();
+  for (const id of response.contentList) {
+    const c = response[id];
+    if (!c?.iso3CountryCode) continue;
+    if (c.warning) warn.warning.push(c.iso3CountryCode);
+    else if (c.partialWarning) warn.partial.push(c.iso3CountryCode);
+  }
+  warn.updated = new Date(response.lastModified * 1000).toISOString().slice(0, 10);
+  writeFileSync("data/warnings.json", JSON.stringify(warn, null, 1) + "\n");
+  console.log(warn.warning.length, "Reisewarnungen geladen:", warn.warning.join(" "));
+} catch (e) {
+  try { warn = JSON.parse(readFileSync("data/warnings.json", "utf8")); console.warn("Reisewarnungen: letzter Stand vom", warn.updated); }
+  catch { console.warn("Reisewarnungen nicht verfügbar"); }
+}
+const W = new Set(warn.warning), P = new Set(warn.partial);
+// Natural Earth nutzt teils eigene Codes; ISO3 über ISO2 bzw. manuelle Zuordnung
+const NE_ISO = { SOL: "SOM", SDS: "SSD", PSX: "PSE", KOS: "XKX", SAH: "ESH", CYN: "CYP" };
+const iso3 = (p) => NE_ISO[p.iso] ?? ((p.a2 && p.a2 !== "-99" && countries.alpha2ToAlpha3(p.a2)) || p.iso);
+
 const out = [];
 for (const p of pts) {
   if (DROP.test(p.id)) continue;
@@ -33,8 +57,10 @@ for (const p of pts) {
     s: full(st?.sun) ? merge(st.sun, c.sun) : c.sun,
     w: p.coast === false ? null : (c.water ?? null),
     src: st ? [st.name, st.dist_km] : null,
+    aa: W.has(iso3(p)) ? 2 : P.has(iso3(p)) ? 1 : 0,
   });
 }
 mkdirSync("public/data", { recursive: true });
 writeFileSync("public/data/units.json", JSON.stringify(out));
+writeFileSync("public/data/meta.json", JSON.stringify({ warningsUpdated: warn.updated }));
 console.log(out.length, "Einheiten geschrieben,", out.filter((u) => u.src).length, "mit Messstation");

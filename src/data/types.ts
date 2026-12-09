@@ -13,5 +13,6 @@ export type Unit = {
   d: number[]; // Regentage (>= 1 mm) je Monat
   s: (number | null)[]; // Sonnenstunden pro Tag
   w: number[] | null; // Wassertemperatur °C (null = kein Meer in der Nähe)
+  aa: 0 | 1 | 2; // Auswärtiges Amt: 0 keine, 1 Teilreisewarnung, 2 Reisewarnung
   src: [string, number] | null; // Messstation (Name, Entfernung km), sonst Modell (NASA POWER)
 };

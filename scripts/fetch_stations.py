@@ -70,7 +70,7 @@ def monthly(rows):
     # Erkennung: fast nie eine 0 unter den gemeldeten Niederschlägen -> fehlender Wert an Tagen
     # mit Temperaturmeldung gilt als 0 mm.
     pr = [float(r[4]) for r in rows if len(r) > 4 and r[4]]
-    omits_zero = len(pr) > 300 and sum(v == 0 for v in pr) / len(pr) < 0.05
+    omits_zero = len(pr) > 300 and sum(v == 0 for v in pr) / len(pr) < 0.2
     acc = defaultdict(lambda: {"t": [], "p": [], "s": []})
     for r in rows:
         if len(r) < 11:
