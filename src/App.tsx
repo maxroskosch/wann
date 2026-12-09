@@ -17,7 +17,11 @@ function loadPrefs(): Prefs {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      if (p && p.w && p.base && p.w.wind != null && PRESETS.some((x) => x.id === p.base)) return { ...DEFAULT_PREFS, ...p, w: { ...DEFAULT_PREFS.w, ...p.w } };
+      const nums = (o: object) => Object.values(o).every((v) => typeof v === "number" && Number.isFinite(v));
+      const valid = p && p.w && PRESETS.some((x) => x.id === p.base)
+        && nums({ a: p.tMin, b: p.tMax, c: p.rainMax, d: p.rdaysMax, e: p.sunMin, f: p.waterMin, g: p.windMin })
+        && nums(p.w) && p.tMin < p.tMax;
+      if (valid) return { ...DEFAULT_PREFS, ...p, w: { ...DEFAULT_PREFS.w, ...p.w } };
     }
   } catch { /* privater Modus */ }
   return DEFAULT_PREFS;
@@ -30,10 +34,13 @@ function todayDoy() {
 
 function readUrl() {
   const q = new URLSearchParams(location.search);
-  const t = q.get("t");
+  const t = Number(q.get("t"));
   const m = Number(q.get("m"));
-  const day = t != null && +t >= 0 && +t <= 364 ? +t : m >= 1 && m <= 12 ? monthMidDay(m - 1) : todayDoy();
-  return { day, dest: q.get("d") };
+  const day = q.get("t") != null && Number.isInteger(t) && t >= 0 && t <= 364 ? t
+    : Number.isInteger(m) && m >= 1 && m <= 12 ? monthMidDay(m - 1) : todayDoy();
+  const d = q.get("d");
+  // nur harmlose IDs zulassen (Buchstaben, Ziffern, Bindestrich); Prüfung gegen die Daten folgt nach dem Laden
+  return { day, dest: d && /^[A-Za-z0-9-]{2,60}$/.test(d) ? d : null };
 }
 
 const fmt = (v: number | null | undefined, d = 0) => (v == null ? "–" : v.toFixed(d).replace(".", ","));
@@ -66,7 +73,8 @@ export default function App() {
     return () => clearTimeout(id);
   }, [day, selected]);
 
-  const byId = useMemo(() => Object.fromEntries((data?.units ?? []).map((u) => [u.id, u])), [data]);
+  // Map statt Objekt: Schlüssel wie "__proto__" aus der URL können so nichts auslösen
+  const byId = useMemo(() => new Map((data?.units ?? []).map((u) => [u.id, u])), [data]);
   const pos = dayToPos(day);
 
   const scored = useMemo(() => {
@@ -80,7 +88,7 @@ export default function App() {
 
   const ratings = useMemo(() => {
     const r: Record<string, Rating> = {};
-    for (const id in scored) if (byId[id]?.aa !== 2) r[id] = rate(scored[id].s);
+    for (const id in scored) if (byId.get(id)?.aa !== 2) r[id] = rate(scored[id].s);
     return r;
   }, [scored, byId]);
 
@@ -126,14 +134,16 @@ export default function App() {
     return c;
   }, [data, ratings]);
 
-  const [ct, setCt] = useState<string>(() => { try { return localStorage.getItem("wann.ct") || "EU"; } catch { return "EU"; } });
+  const [ct, setCt] = useState<string>(() => {
+    try { const v = localStorage.getItem("wann.ct"); return CONTINENTS.some((c) => c.id === v) ? v! : "EU"; } catch { return "EU"; }
+  });
   useEffect(() => { try { localStorage.setItem("wann.ct", ct); } catch { /* egal */ } }, [ct]);
   const ctList = byContinent[ct] ?? [];
 
   const { panel, grab } = useSheetDrag(expanded, setExpanded);
 
   const select = (id: string | null) => { setSelected(id); if (id) setExpanded(true); };
-  const unit = selected ? byId[selected] : null;
+  const unit = selected ? byId.get(selected) ?? null : null;
   const preset = PRESETS.find((p) => samePrefs(p.prefs, prefs));
   const baseP = PRESETS.find((p) => p.id === prefs.base)!;
 
@@ -187,12 +197,12 @@ export default function App() {
         ) : (
           <div className="ranking">
             <div className="rank-head" {...grab}>
-              <h2>{query ? "Suchergebnisse" : `Top 10 am ${dayLabel(day)}`}</h2>
-              <p>{query ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Ziele mit mind. guter Reisezeit, max. eins pro Land`}</p>
+              <h2>{query.trim() ? "Suchergebnisse" : `Top 10 am ${dayLabel(day)}`}</h2>
+              <p>{query.trim() ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Ziele mit mind. guter Reisezeit, max. eins pro Land`}</p>
             </div>
             <input className="search" type="search" placeholder="Land, Region oder Ort suchen …" value={query}
               onFocus={() => setExpanded(true)} onChange={(e) => setQuery(e.target.value)} />
-            {query ? (
+            {query.trim() ? (
               <ol className="list">{results.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars={false} wind={prefs.w.wind > 0} onSelect={select} />)}</ol>
             ) : (
               <>
@@ -209,7 +219,7 @@ export default function App() {
                   : <p className="hint">Für dein Profil passt in {CONTINENTS.find((c) => c.id === ct)?.label} zu diesem Datum kein beliebtes Ziel.</p>}
               </>
             )}
-            {!query && <p className="hint">Zahl am Kontinent: Anzahl passender Top-Ziele (max. 10). Alle Regionen mit bester Reisezeit siehst du grün auf der Karte, über die Suche findest du jede Region.</p>}
+            {!query.trim() && <p className="hint">Zahl am Kontinent: Anzahl passender Top-Ziele (max. 10). Alle Regionen mit bester Reisezeit siehst du grün auf der Karte, über die Suche findest du jede Region.</p>}
             <p className="foot">
               Daten: Messstationen via Meteostat (CC BY-NC 4.0), ergänzt durch NASA POWER (Tageswerte 2005 bis 2024),
               Wassertemperatur NOAA OISST (1991 bis 2020). RT = Regentage mit mindestens 1 mm, WT = Windtage (Tagesmittel ab ca. 10 Knoten).

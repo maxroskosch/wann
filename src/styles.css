@@ -327,3 +327,6 @@ button, .ds-track { -webkit-user-select: none; user-select: none; }
 @media (max-width: 420px) { .v-grid { grid-template-columns: repeat(3, 1fr); row-gap: 8px; } }
 .chip.soon { opacity: .45; cursor: default; }
 .ct-count.zero { background: var(--none); color: var(--ink-2); }
+.crash { height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; }
+.crash p { color: var(--ink-2); margin: 0; }
+.crash button { background: var(--ink); color: var(--paper); padding: 12px 20px; border-radius: 12px; font-weight: 700; }
