@@ -3,6 +3,7 @@ import WorldMap from "./components/WorldMap";
 import ClimateChart from "./components/ClimateChart";
 import PrefsPanel from "./components/PrefsPanel";
 import DateSlider from "./components/DateSlider";
+import { useSheetDrag } from "./lib/useSheetDrag";
 import type { Unit } from "./data/types";
 import {
   DEFAULT_PREFS, MONTHS, MONTHS_LONG, PRESETS, RATING_LABEL, dayLabel, dayToPos, monthMidDay, monthRanges,
@@ -129,6 +130,8 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem("wann.ct", ct); } catch { /* egal */ } }, [ct]);
   const ctList = byContinent[ct] ?? [];
 
+  const { panel, grab } = useSheetDrag(expanded, setExpanded);
+
   const select = (id: string | null) => { setSelected(id); if (id) setExpanded(true); };
   const unit = selected ? byId[selected] : null;
   const preset = PRESETS.find((p) => samePrefs(p.prefs, prefs));
@@ -173,14 +176,17 @@ export default function App() {
         </div>
       </main>
 
-      <aside className={`panel${expanded ? " open" : ""}`}>
-        <button className="handle" onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Einklappen" : "Ausklappen"}><span /></button>
+      <aside ref={panel} className={`panel${expanded ? " open" : ""}`}>
+        <div className="handle" role="button" tabIndex={0} aria-label={expanded ? "Einklappen" : "Ausklappen"}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setExpanded(!expanded); }} {...grab}>
+          <span />
+        </div>
         {unit ? (
           <Detail key={unit.id} u={unit} day={day} prefs={prefs} v={scored[unit.id].v} s={scored[unit.id].s}
             onDay={setDay} onBack={() => setSelected(null)} />
         ) : (
           <div className="ranking">
-            <div className="rank-head" onClick={() => setExpanded(true)}>
+            <div className="rank-head" {...grab}>
               <h2>{query ? "Suchergebnisse" : `Top 10 am ${dayLabel(day)}`}</h2>
               <p>{query ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Ziele mit mind. guter Reisezeit, max. eins pro Land`}</p>
             </div>
@@ -194,7 +200,7 @@ export default function App() {
                   {CONTINENTS.map((c) => (
                     <button key={c.id} role="tab" aria-selected={ct === c.id} className={`ct-tab${ct === c.id ? " on" : ""}`} onClick={() => setCt(c.id)}>
                       <span aria-hidden>{c.emoji}</span> {c.label}
-                      <span className="ct-count">{bestByContinent[c.id] ?? 0}</span>
+                      <span className={`ct-count${(byContinent[c.id]?.length ?? 0) ? "" : " zero"}`}>{byContinent[c.id]?.length ?? 0}</span>
                     </button>
                   ))}
                 </div>
@@ -203,7 +209,7 @@ export default function App() {
                   : <p className="hint">Für dein Profil passt in {CONTINENTS.find((c) => c.id === ct)?.label} zu diesem Datum kein beliebtes Ziel.</p>}
               </>
             )}
-            {!query && <p className="hint">Zahl am Kontinent: Regionen mit bester Reisezeit. Über die Suche findest du jede Region.</p>}
+            {!query && <p className="hint">Zahl am Kontinent: Anzahl passender Top-Ziele (max. 10). Alle Regionen mit bester Reisezeit siehst du grün auf der Karte, über die Suche findest du jede Region.</p>}
             <p className="foot">
               Daten: Messstationen via Meteostat (CC BY-NC 4.0), ergänzt durch NASA POWER (Tageswerte 2005 bis 2024),
               Wassertemperatur NOAA OISST (1991 bis 2020). RT = Regentage mit mindestens 1 mm, WT = Windtage (Tagesmittel ab ca. 10 Knoten).
