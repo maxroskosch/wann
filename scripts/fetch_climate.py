@@ -86,7 +86,12 @@ try:
     ds = netCDF4.Dataset(sstf)
     sst = np.ma.filled(ds["sst"][:].astype(float), np.nan)  # (12, lat, lon)
     lats, lons = ds["lat"][:], ds["lon"][:]
-    valid = ~np.isnan(sst).any(axis=0)
+    valid = ~np.isnan(sst).any(axis=0) & (np.abs(sst) < 50).all(axis=0)
+    # Landmaske (1 = Ozean): ohne sie liefern Landzellen Scheinwerte
+    if not os.path.exists("lsmask.nc"):
+        urllib.request.urlretrieve("https://downloads.psl.noaa.gov/Datasets/noaa.oisst.v2/lsmask.nc", "lsmask.nc")
+    lsm = np.squeeze(netCDF4.Dataset("lsmask.nc")["mask"][:])
+    valid &= lsm == 1
     LA, LO = np.meshgrid(lats, lons, indexing="ij")
     for p in pts:
         if p["id"] not in res: continue
