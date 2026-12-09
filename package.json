@@ -5,8 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview",
-    "fetch-climate": "node scripts/fetch-climate.mjs"
+    "preview": "vite preview"
   },
   "dependencies": {
     "d3-geo": "^3.1.2",
@@ -28,6 +27,7 @@
     "@types/react-dom": "^18.3.7",
     "@types/topojson-client": "^3.1.5",
     "@vitejs/plugin-react": "^4.7.0",
+    "mapshaper": "^0.8.21",
     "typescript": "^7.0.2",
     "vite": "^5.4.21"
   },
