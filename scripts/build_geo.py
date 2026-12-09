@@ -2,6 +2,7 @@
 
 Eingabe: Natural Earth 10m admin-1 + populated places (GeoJSON, github.com/nvkelso/natural-earth-vector)
 Ausgabe: build/units.geojson (Polygone) und build/points.json (Referenzort je Einheit)
+Danach: mapshaper (Vereinfachung -> public/data/units.topo.json) und scripts/coast_flags.py (Küstenmarkierung)
 
 Granularität:
   ADMIN1  -> jedes Bundesland / jede Provinz ist eine eigene Einheit
@@ -53,11 +54,6 @@ for f in adm:
     G["geoms"].append(g); G["iso"] = iso; G["kind"] = kind; G["a2"] = p["iso_a2"]; G["admin"] = p["admin"]
     G["name"] = G["name"] or name
 
-# Küstenlinie = Außengrenze aller Landflächen. Eine Einheit gilt als "am Meer", wenn ein
-# nennenswerter Teil ihrer Grenze auf dieser Küstenlinie liegt.
-land = unary_union([unary_union(G["geoms"]) for G in groups.values()]).buffer(0)
-coastline = land.boundary
-
 feats, points = [], []
 pl = [(shape(x["geometry"]), x["properties"]) for x in places]
 for uid, G in groups.items():
@@ -73,14 +69,9 @@ for uid, G in groups.items():
         ref, place = best[0], best[1]["name"]
     else:
         ref, place = geom.representative_point(), None
-    try:
-        shared = geom.boundary.intersection(coastline.buffer(0.02)).length
-    except Exception:
-        shared = 0
-    coast = shared > 0.15
     feats.append({"type": "Feature", "properties": {"id": uid, "iso": G["iso"], "kind": G["kind"]}, "geometry": mapping(geom)})
     points.append({"id": uid, "iso": G["iso"], "a2": G["a2"], "admin": G["admin"], "kind": G["kind"],
-                   "name": G["name"], "place": place, "coast": coast, "lat": round(ref.y, 3), "lon": round(ref.x, 3)})
+                   "name": G["name"], "place": place, "lat": round(ref.y, 3), "lon": round(ref.x, 3)})
 
 json.dump({"type": "FeatureCollection", "features": feats}, open(f"{OUT}/units.geojson", "w"))
 json.dump(points, open(f"{OUT}/points.json", "w"), ensure_ascii=False, indent=0)
