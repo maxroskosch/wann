@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import countries from "i18n-iso-countries";
 import { loadTourism } from "./tourism.mjs";
+import { countries as CL } from "countries-list";
 import de from "i18n-iso-countries/langs/de.json" with { type: "json" };
 
 countries.registerLocale(de);
@@ -75,6 +76,13 @@ const W = new Set(warn.warning), P = new Set(warn.partial);
 const NE_ISO = { SOL: "SOM", SDS: "SSD", PSX: "PSE", KOS: "XKX", SAH: "ESH", CYN: "CYP" };
 const iso3 = (p) => NE_ISO[p.iso] ?? ((p.a2 && p.a2 !== "-99" && countries.alpha2ToAlpha3(p.a2)) || p.iso);
 
+// Kontinent je Land (countries-list), mit Reise-Konventionen: Türkei, Russland, Kaukasus zu Europa
+const CONT_FIX = { TR: "EU", RU: "EU", GE: "EU", AM: "EU", AZ: "EU", CY: "EU", XK: "EU" };
+const continentOf = (p) => {
+  const a2 = countries.alpha3ToAlpha2(iso3(p)) || (p.a2 !== "-99" ? p.a2 : null) || (iso3(p) === "XKX" ? "XK" : null);
+  return CONT_FIX[a2] ?? CL[a2]?.continent ?? null;
+};
+
 const out = [];
 for (const p of pts) {
   if (DROP.test(p.id)) continue;
@@ -93,6 +101,7 @@ for (const p of pts) {
     w: p.coast === false ? null : (c.water ?? null),
     src: st ? [st.name, st.dist_km] : null,
     aa: W.has(iso3(p)) ? 2 : P.has(iso3(p)) ? 1 : 0,
+    ct: continentOf(p),
   });
 }
 // Touristische Relevanz je Reiseprofil (data/tourism.txt)
@@ -147,6 +156,8 @@ for (const u of out) {
   if (nn) { u.n = nn; renamed++; }
 }
 console.log(renamed, "Regionen mit Reisenamen");
+const noCt = out.filter((u) => !u.ct);
+if (noCt.length) console.warn("ohne Kontinent:", noCt.map((u) => u.id).join(" "));
 console.log(Object.keys(tourism).length, "Regionen touristisch eingestuft");
 
 mkdirSync("public/data", { recursive: true });

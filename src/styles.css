@@ -313,3 +313,12 @@ body { -webkit-tap-highlight-color: transparent; position: fixed; inset: 0; }
 button, .ds-track { -webkit-user-select: none; user-select: none; }
 
 .stars { color: var(--good); font-size: 11px; letter-spacing: -1px; margin-left: 4px; }
+
+/* Top 5 je Kontinent */
+.ct-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 4px -16px 6px; padding: 2px 16px 6px; scrollbar-width: none; }
+.ct-tabs::-webkit-scrollbar { display: none; }
+.ct-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px 8px 12px; border-radius: 999px;
+  background: var(--paper-2); font-weight: 700; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.ct-tab.on { background: var(--ink); color: var(--paper); }
+.ct-count { background: var(--best); color: #fff; font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 7px; font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) { .ct-tabs { flex-wrap: wrap; margin: 4px 0 6px; padding: 2px 0 6px; } }

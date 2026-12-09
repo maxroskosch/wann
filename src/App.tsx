@@ -85,24 +85,45 @@ export default function App() {
     return c;
   }, [ratings]);
 
-  // Ohne Suche: Top 5 aus touristisch relevanten Regionen des Profils, max. eine pro Land.
-  // Mit Suche: alle Treffer nach Wetter sortiert.
-  const ranking = useMemo(() => {
+  // Suche: alle Treffer nach Wetter sortiert.
+  const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const all = (data?.units ?? []).map((u) => ({ u, ...scored[u.id], t: u.tr?.[prefs.base] ?? 0 }));
-    if (q) {
-      return all
-        .filter(({ u }) => u.n.toLowerCase().includes(q) || u.c.toLowerCase().includes(q) || (u.pl ?? "").toLowerCase().includes(q))
-        .sort((a, b) => b.s - a.s)
-        .slice(0, 60);
-    }
-    const seen = new Set<string>();
-    return all
-      .filter(({ u, t }) => t > 0 && u.aa !== 2)
-      .sort((a, b) => rankScore(b.s, b.t) - rankScore(a.s, a.t))
-      .filter(({ u }) => (seen.has(u.iso) ? false : (seen.add(u.iso), true)))
-      .slice(0, 5);
+    if (!q) return [];
+    return (data?.units ?? [])
+      .filter((u) => u.n.toLowerCase().includes(q) || u.c.toLowerCase().includes(q) || (u.pl ?? "").toLowerCase().includes(q))
+      .map((u) => ({ u, ...scored[u.id], t: u.tr?.[prefs.base] ?? 0 }))
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 60);
   }, [data, scored, query, prefs.base]);
+
+  // Top 5 je Kontinent: touristisch relevante Regionen des Profils, max. eine pro Land.
+  const byContinent = useMemo(() => {
+    const out: Record<string, { u: Unit; v: Values; s: number; t: number }[]> = {};
+    const seen: Record<string, Set<string>> = {};
+    const all = (data?.units ?? [])
+      .map((u) => ({ u, ...scored[u.id], t: u.tr?.[prefs.base] ?? 0 }))
+      .filter(({ u, t }) => t > 0 && u.aa !== 2 && u.ct)
+      .sort((a, b) => rankScore(b.s, b.t) - rankScore(a.s, a.t) || a.v.d - b.v.d);
+    for (const x of all) {
+      const ct = x.u.ct!;
+      const list = (out[ct] ??= []);
+      const s = (seen[ct] ??= new Set());
+      if (list.length >= 5 || s.has(x.u.iso)) continue;
+      s.add(x.u.iso);
+      list.push(x);
+    }
+    return out;
+  }, [data, scored, prefs.base]);
+
+  const bestByContinent = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const u of data?.units ?? []) if (u.ct && ratings[u.id] === "best") c[u.ct] = (c[u.ct] ?? 0) + 1;
+    return c;
+  }, [data, ratings]);
+
+  const [ct, setCt] = useState<string>(() => { try { return localStorage.getItem("wann.ct") || "EU"; } catch { return "EU"; } });
+  useEffect(() => { try { localStorage.setItem("wann.ct", ct); } catch { /* egal */ } }, [ct]);
+  const ctList = byContinent[ct] ?? [];
 
   const select = (id: string | null) => { setSelected(id); if (id) setExpanded(true); };
   const unit = selected ? byId[selected] : null;
@@ -157,27 +178,28 @@ export default function App() {
           <div className="ranking">
             <div className="rank-head" onClick={() => setExpanded(true)}>
               <h2>{query ? "Suchergebnisse" : `Top 5 am ${dayLabel(day)}`}</h2>
-              <p>{query ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Reiseziele mit dem passendsten Wetter, max. eins pro Land`}</p>
+              <p>{query ? "nach Wetter sortiert" : `${baseP.emoji} ${baseP.label}: beliebte Reiseziele je Kontinent, max. eins pro Land`}</p>
             </div>
             <input className="search" type="search" placeholder="Land, Region oder Ort suchen …" value={query}
               onFocus={() => setExpanded(true)} onChange={(e) => setQuery(e.target.value)} />
-            <ol className="list">
-              {ranking.map(({ u, v, s, t }, i) => (
-                <li key={u.id}>
-                  <button onClick={() => select(u.id)}>
-                    <span className="rank">{i + 1}</span>
-                    <span className="nm">
-                      <b>{u.n}{t > 0 && !query ? <span className="stars" title="Touristische Relevanz für dein Profil">{"★".repeat(t)}</span> : null}</b>
-                      <small>{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ?? ""}</small>
-                    </span>
-                    <span className="vals">{fmt(v.t)}° · {fmt(v.d)} RT{v.w != null ? ` · ${fmt(v.w)}° 🌊` : ""}</span>
-                    {u.aa === 2 ? <span className="pill warn">⚠</span> : <span className={`pill ${rate(s)}`}>{Math.round(s * 100)}</span>}
-                  </button>
-                </li>
-              ))}
-            </ol>
-            {!query && ranking.length === 0 && <p className="hint">Für dieses Datum passt aktuell kein beliebtes Ziel zu deinem Profil.</p>}
-            {!query && <p className="hint">Alle {counts.best} Regionen mit bester Reisezeit siehst du grün auf der Karte. Über die Suche findest du jede Region.</p>}
+            {query ? (
+              <ol className="list">{results.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars={false} onSelect={select} />)}</ol>
+            ) : (
+              <>
+                <div className="ct-tabs" role="tablist" aria-label="Kontinent">
+                  {CONTINENTS.map((c) => (
+                    <button key={c.id} role="tab" aria-selected={ct === c.id} className={`ct-tab${ct === c.id ? " on" : ""}`} onClick={() => setCt(c.id)}>
+                      <span aria-hidden>{c.emoji}</span> {c.label}
+                      <span className="ct-count">{bestByContinent[c.id] ?? 0}</span>
+                    </button>
+                  ))}
+                </div>
+                {ctList.length
+                  ? <ol className="list">{ctList.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars onSelect={select} />)}</ol>
+                  : <p className="hint">Für dein Profil passt in {CONTINENTS.find((c) => c.id === ct)?.label} zu diesem Datum kein beliebtes Ziel.</p>}
+              </>
+            )}
+            {!query && <p className="hint">Zahl am Kontinent: Regionen mit bester Reisezeit. Über die Suche findest du jede Region.</p>}
             <p className="foot">
               Daten: Messstationen via Meteostat (CC BY-NC 4.0), ergänzt durch NASA POWER (Tageswerte 2005 bis 2024),
               Wassertemperatur NOAA OISST (1991 bis 2020). RT = Regentage mit mindestens 1 mm.
@@ -190,6 +212,33 @@ export default function App() {
 
       {showPrefs && <PrefsPanel prefs={prefs} onChange={setPrefs} onClose={() => setShowPrefs(false)} />}
     </div>
+  );
+}
+
+const CONTINENTS = [
+  { id: "EU", label: "Europa", emoji: "🏰" },
+  { id: "AF", label: "Afrika", emoji: "🦁" },
+  { id: "AS", label: "Asien", emoji: "🏯" },
+  { id: "NA", label: "Nordamerika & Karibik", emoji: "🗽" },
+  { id: "SA", label: "Südamerika", emoji: "🦙" },
+  { id: "OC", label: "Ozeanien", emoji: "🐨" },
+];
+
+function RankItem({ u, v, s, t, i, showStars, onSelect }: {
+  u: Unit; v: Values; s: number; t: number; i: number; showStars: boolean; onSelect: (id: string) => void;
+}) {
+  return (
+    <li>
+      <button onClick={() => onSelect(u.id)}>
+        <span className="rank">{i + 1}</span>
+        <span className="nm">
+          <b>{u.n}{showStars && t > 0 ? <span className="stars" title="Touristische Relevanz für dein Profil">{"★".repeat(t)}</span> : null}</b>
+          <small>{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ?? ""}</small>
+        </span>
+        <span className="vals">{fmt(v.t)}° · {fmt(v.d)} RT{v.w != null ? ` · ${fmt(v.w)}° 🌊` : ""}</span>
+        {u.aa === 2 ? <span className="pill warn">⚠</span> : <span className={`pill ${rate(s)}`}>{Math.round(s * 100)}</span>}
+      </button>
+    </li>
   );
 }
 
