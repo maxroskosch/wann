@@ -254,7 +254,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius
 .unit { stroke: none; transition: fill .2s; cursor: pointer; }
 .unit:hover { filter: brightness(1.07); }
 .region-lines { fill: none; stroke: var(--paper); stroke-width: 0.35; stroke-opacity: .75; vector-effect: non-scaling-stroke; pointer-events: none; }
-.borders { fill: none; stroke: var(--ink); stroke-width: 0.8; stroke-opacity: .55; vector-effect: non-scaling-stroke; pointer-events: none; }
+.borders { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-opacity: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
 .sel-outline { fill: none; stroke: var(--ink); stroke-width: 2.6; vector-effect: non-scaling-stroke; pointer-events: none; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); background: var(--ocean); }
 
