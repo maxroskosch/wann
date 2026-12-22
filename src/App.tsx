@@ -4,6 +4,7 @@ import ClimateChart from "./components/ClimateChart";
 import PrefsPanel from "./components/PrefsPanel";
 import DateSlider from "./components/DateSlider";
 import { useSheetDrag } from "./lib/useSheetDrag";
+import PregnancyPanel, { PG_REASON } from "./components/PregnancyPanel";
 import type { Unit } from "./data/types";
 import {
   DEFAULT_PREFS, MONTHS, MONTHS_LONG, PRESETS, RATING_LABEL, dayLabel, dayToPos, monthMidDay, monthRanges,
@@ -53,6 +54,14 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(init.dest);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [showPrefs, setShowPrefs] = useState(false);
+  const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* egal */ } };
+  const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const [preg, setPreg] = useState(() => read("wann.preg") === "1");
+  const [pregStrict, setPregStrict] = useState(() => read("wann.pregStrict") === "1");
+  const [showPreg, setShowPreg] = useState(false);
+  useEffect(() => { store("wann.preg", preg ? "1" : "0"); store("wann.pregStrict", pregStrict ? "1" : "0"); }, [preg, pregStrict]);
+  // Ausgeschlossen: Reisewarnung oder (im Schwangerschaftsmodus) abgeraten bzw. bei "streng" auch Vorsicht
+  const blocked = (u: Unit) => u.aa === 2 || (preg && (u.pg?.[0] === 2 || (pregStrict && u.pg?.[0] === 1)));
   const [expanded, setExpanded] = useState(!!init.dest);
   const [query, setQuery] = useState("");
 
@@ -88,9 +97,9 @@ export default function App() {
 
   const ratings = useMemo(() => {
     const r: Record<string, Rating> = {};
-    for (const id in scored) if (byId.get(id)?.aa !== 2) r[id] = rate(scored[id].s);
+    for (const id in scored) { const u = byId.get(id); if (u && !blocked(u)) r[id] = rate(scored[id].s); }
     return r;
-  }, [scored, byId]);
+  }, [scored, byId, preg, pregStrict]);
 
   const counts = useMemo(() => {
     const c = { best: 0, good: 0, bad: 0 };
@@ -115,7 +124,7 @@ export default function App() {
     const seen: Record<string, Set<string>> = {};
     const all = (data?.units ?? [])
       .map((u) => ({ u, ...scored[u.id], t: u.tr?.[prefs.base] ?? 0 }))
-      .filter(({ u, t, s }) => t > 0 && s >= 0.5 && u.aa !== 2 && u.ct) // nur mind. gute Reisezeit
+      .filter(({ u, t, s }) => t > 0 && s >= 0.5 && !blocked(u) && u.ct) // nur mind. gute Reisezeit, nichts Ausgeschlossenes
       .sort((a, b) => rankScore(b.s, b.t) - rankScore(a.s, a.t) || a.v.d - b.v.d);
     for (const x of all) {
       const ct = x.u.ct!;
@@ -126,7 +135,7 @@ export default function App() {
       list.push(x);
     }
     return out;
-  }, [data, scored, prefs.base]);
+  }, [data, scored, prefs.base, preg, pregStrict]);
 
   const bestByContinent = useMemo(() => {
     const c: Record<string, number> = {};
@@ -163,11 +172,18 @@ export default function App() {
           <span className="logo">wann<span className="dot">.</span></span>
           <span className="tagline">beste Reisezeit, auf einen Blick</span>
         </div>
+        <div className="top-actions">
+        <button className={`preg-btn${preg ? " on" : ""}`} aria-pressed={preg}
+          onClick={() => { if (!preg) { setPreg(true); setShowPreg(true); } else setShowPreg(true); }}
+          title="Filter für Reisen in der Schwangerschaft">
+          <span aria-hidden>🤰</span><span className="preg-label">{preg ? "Schwanger: an" : "Schwanger"}</span>
+        </button>
         <button className="prefs-btn" onClick={() => setShowPrefs(true)}>
           <span aria-hidden>{baseP.emoji}</span>
           <span>{baseP.label}{preset ? "" : " · angepasst"}</span>
           <span className="meta">{prefs.tMin}–{prefs.tMax}°C</span>
         </button>
+        </div>
       </header>
 
       <DateSlider day={day} onChange={setDay} strip={strip} />
@@ -182,7 +198,7 @@ export default function App() {
           <span><i className="sw best" />Beste <b>{counts.best}</b></span>
           <span><i className="sw good" />Gut <b>{counts.good}</b></span>
           <span><i className="sw bad" />Schlecht <b>{counts.bad}</b></span>
-          <span><i className="sw none" />Reisewarnung</span>
+          <span><i className="sw none" />{preg ? "Reisewarnung / abgeraten" : "Reisewarnung"}</span>
         </div>
       </main>
 
@@ -192,7 +208,7 @@ export default function App() {
           <span />
         </div>
         {unit ? (
-          <Detail key={unit.id} u={unit} day={day} prefs={prefs} v={scored[unit.id].v} s={scored[unit.id].s}
+          <Detail key={unit.id} preg={preg} onPregInfo={() => setShowPreg(true)} u={unit} day={day} prefs={prefs} v={scored[unit.id].v} s={scored[unit.id].s}
             onDay={setDay} onBack={() => setSelected(null)} />
         ) : (
           <div className="ranking">
@@ -203,7 +219,7 @@ export default function App() {
             <input className="search" type="search" placeholder="Land, Region oder Ort suchen …" value={query}
               onFocus={() => setExpanded(true)} onChange={(e) => setQuery(e.target.value)} />
             {query.trim() ? (
-              <ol className="list">{results.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars={false} wind={prefs.w.wind > 0} onSelect={select} />)}</ol>
+              <ol className="list">{results.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars={false} wind={prefs.w.wind > 0} preg={preg} onSelect={select} />)}</ol>
             ) : (
               <>
                 <div className="ct-tabs" role="tablist" aria-label="Kontinent">
@@ -215,7 +231,7 @@ export default function App() {
                   ))}
                 </div>
                 {ctList.length
-                  ? <ol className="list">{ctList.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars wind={prefs.w.wind > 0} onSelect={select} />)}</ol>
+                  ? <ol className="list">{ctList.map((r, i) => <RankItem key={r.u.id} {...r} i={i} showStars wind={prefs.w.wind > 0} preg={preg} onSelect={select} />)}</ol>
                   : <p className="hint">Für dein Profil passt in {CONTINENTS.find((c) => c.id === ct)?.label} zu diesem Datum kein beliebtes Ziel.</p>}
               </>
             )}
@@ -230,6 +246,8 @@ export default function App() {
         )}
       </aside>
 
+      {showPreg && <PregnancyPanel strict={pregStrict} onStrict={setPregStrict} onClose={() => setShowPreg(false)}
+        onOff={() => { setPreg(false); setShowPreg(false); }} />}
       {showPrefs && <PrefsPanel prefs={prefs} onChange={setPrefs} onClose={() => setShowPrefs(false)} hasWind={!!data?.units.some((u) => u.wd)} />}
     </div>
   );
@@ -244,26 +262,28 @@ const CONTINENTS = [
   { id: "OC", label: "Ozeanien", emoji: "🐨" },
 ];
 
-function RankItem({ u, v, s, t, i, showStars, wind, onSelect }: {
-  u: Unit; v: Values; s: number; t: number; i: number; showStars: boolean; wind?: boolean; onSelect: (id: string) => void;
+function RankItem({ u, v, s, t, i, showStars, wind, preg, onSelect }: {
+  u: Unit; v: Values; s: number; t: number; i: number; showStars: boolean; wind?: boolean; preg?: boolean; onSelect: (id: string) => void;
 }) {
+  const pgl = preg ? u.pg?.[0] ?? 0 : 0;
   return (
     <li>
       <button onClick={() => onSelect(u.id)}>
         <span className="rank">{i + 1}</span>
         <span className="nm">
-          <b>{u.n}{showStars && t > 0 ? <span className="stars" title="Touristische Relevanz für dein Profil">{"★".repeat(t)}</span> : null}</b>
+          <b>{pgl > 0 && <span className={`pg-badge l${pgl}`} title={pgl === 2 ? "In der Schwangerschaft abgeraten" : "Schwangerschaft: Vorsicht"}>{pgl === 2 ? "⛔" : "⚠"}</span>}{u.n}{showStars && t > 0 ? <span className="stars" title="Touristische Relevanz für dein Profil">{"★".repeat(t)}</span> : null}</b>
           <small>{u.k !== "c" ? `${u.c} · ` : ""}{u.pl ?? ""}</small>
         </span>
         <span className="vals">{fmt(v.t)}° · {fmt(v.d)} RT{wind ? ` · ${fmt(v.wd)} WT` : v.w != null ? ` · ${fmt(v.w)}° 🌊` : ""}</span>
-        {u.aa === 2 ? <span className="pill warn">⚠</span> : <span className={`pill ${rate(s)}`}>{Math.round(s * 100)}</span>}
+        {u.aa === 2 || pgl === 2 ? <span className="pill warn">{u.aa === 2 ? "⚠" : "⛔"}</span> : <span className={`pill ${rate(s)}`}>{Math.round(s * 100)}</span>}
       </button>
     </li>
   );
 }
 
-function Detail({ u, day, prefs, v, s, onDay, onBack }: {
+function Detail({ u, day, prefs, v, s, onDay, onBack, preg, onPregInfo }: {
   u: Unit; day: number; prefs: Prefs; v: Values; s: number; onDay: (d: number) => void; onBack: () => void;
+  preg: boolean; onPregInfo: () => void;
 }) {
   const monthly = MONTHS.map((_, m) => rate(score(valuesAt(u, m + 0.5), prefs)));
   const pos = dayToPos(day);
@@ -293,7 +313,15 @@ function Detail({ u, day, prefs, v, s, onDay, onBack }: {
           {u.aa === 2 ? " Von Reisen wird abgeraten." : " Einzelne Landesteile betroffen."} Details beim Auswärtigen Amt ↗
         </a>
       )}
-      <div className={`verdict ${u.aa === 2 ? "none" : cur}`}>
+      {preg && (
+        <div className={`pg-box l${u.pg?.[0] ?? 0}`}>
+          <b>🤰 {["Keine bekannten Schwangerschafts-Risiken", "Schwangerschaft: Vorsicht", "In der Schwangerschaft abgeraten"][u.pg?.[0] ?? 0]}</b>
+          {(u.pg?.[1] ?? []).map((r) => <p key={r}><span>{PG_REASON[r].label}:</span> {PG_REASON[r].text}</p>)}
+          {(u.pg?.[1]?.length ?? 0) === 0 && <p>Malaria, Gelbfieber, Zika und große Höhe sind hier laut den verwendeten Quellen kein Thema. Allgemeine Regeln gelten trotzdem.</p>}
+          <button className="ghost" onClick={onPregInfo}>Was gilt allgemein?</button>
+        </div>
+      )}
+      <div className={`verdict ${u.aa === 2 || (preg && u.pg?.[0] === 2) ? "none" : cur}`}>
         <span className="v-label">{dayLabel(day)}: {RATING_LABEL[cur]} <small>({Math.round(s * 100)})</small></span>
         <div className="v-grid">
           <span><b>{fmt(v.t)}°</b>Luft</span>

@@ -135,6 +135,29 @@ const { tourism, problems } = loadTourism(out);
 problems.forEach((p) => console.warn("Tourismus:", p));
 for (const u of out) if (tourism[u.id]) u.tr = tourism[u.id];
 
+// Schwangerschaft: Einstufung je Region (data/pregnancy.json)
+// pg = [Stufe, Gründe]  Stufe 2 = abgeraten, 1 = Vorsicht, 0 = unbedenklich
+// Gründe: ma = Malaria (weit verbreitet), mp = Malaria (Teilgebiete), yf = Gelbfieber, zk = Zika (früher/aktuell), z6 = Zika 2026 viele Fälle, al = Höhe
+const PG = JSON.parse(readFileSync("data/pregnancy.json", "utf8"));
+const S = (a) => new Set(a ?? []);
+const pgSets = {
+  ma: S(PG.malaria_all), mp: S([...PG.malaria_part, ...PG.malaria_part_regions]), yf: S([...PG.yellow_fever, ...PG.yellow_fever_regions]),
+  zk: S([...PG.zika, ...PG.zika_regions]), z6: S(PG.zika_2026), al: S(PG.altitude_regions),
+};
+const ptsById = new Map(pts.map((p) => [p.id, p]));
+let pgCount = [0, 0, 0];
+for (const u of out) {
+  const p = ptsById.get(u.id);
+  const iso = p ? iso3(p) : u.iso;
+  // Überseegebiete (z. B. Französisch-Guayana) nur über ihre Regions-ID, nicht über das Mutterland
+  const has = (set) => set.has(u.id) || (!u.id.startsWith("FRA-") && !u.id.startsWith("USA-") ? set.has(iso) : false) || (u.id.startsWith("USA-") && set.has(u.id));
+  const r = Object.keys(pgSets).filter((k) => has(pgSets[k]));
+  const lvl = r.some((k) => k === "ma" || k === "z6" || k === "al") ? 2 : r.length ? 1 : 0;
+  u.pg = [lvl, r];
+  pgCount[lvl]++;
+}
+console.log("Schwangerschaft: unbedenklich", pgCount[0], "| Vorsicht", pgCount[1], "| abgeraten", pgCount[2]);
+
 // Kitespots: Wind am Spot statt am Referenzort (data/kite_spots.txt -> data/spots.json)
 let spots = {};
 try { spots = JSON.parse(readFileSync("data/spots.json", "utf8")); } catch { console.warn("keine Spot-Winddaten"); }

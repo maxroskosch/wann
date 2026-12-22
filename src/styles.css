@@ -330,3 +330,33 @@ button, .ds-track { -webkit-user-select: none; user-select: none; }
 .crash { height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; }
 .crash p { color: var(--ink-2); margin: 0; }
 .crash button { background: var(--ink); color: var(--paper); padding: 12px 20px; border-radius: 12px; font-weight: 700; }
+
+/* Schwangerschafts-Filter */
+.top-actions { display: flex; gap: 8px; align-items: stretch; }
+.preg-btn { display: flex; align-items: center; gap: 6px; padding: 8px 11px; border-radius: 14px; background: var(--paper-2); font-weight: 700; font-size: 13px; color: var(--ink-2); }
+.preg-btn span:first-child { font-size: 18px; }
+.preg-btn.on { background: #f3d9e4; color: #7a2d52; box-shadow: inset 0 0 0 2px #d99bb8; }
+@media (max-width: 420px) { .preg-btn .preg-label { display: none; } .preg-btn { padding: 8px 10px; } }
+.sw.vorsicht { background: var(--good); }
+.pg-badge { margin-right: 5px; font-size: 12px; }
+.pg-box { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; background: #eef6f2; border: 1px solid #cfe5da; }
+.pg-box.l1 { background: #fbf1d9; border-color: #ecd9a6; }
+.pg-box.l2 { background: #f6e1db; border-color: #e3b5a8; }
+.pg-box p { margin: 6px 0 0; }
+.pg-box p span { font-weight: 700; }
+.pg-box .ghost { margin-top: 6px; font-size: 13px; }
+.sheet.preg h3 { margin: 18px 0 8px; }
+.preg-disclaimer { background: #fbf1d9; border: 1px solid #ecd9a6; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.45; margin: 0; }
+.preg-levels { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 13px; line-height: 1.4; }
+.preg-levels li { display: grid; grid-template-columns: 14px 1fr; gap: 8px; align-items: start; }
+.preg-levels .sw { margin-top: 3px; }
+.preg-levels b { margin-right: 4px; }
+.toggle-row { display: flex; gap: 10px; align-items: center; margin-top: 12px; font-size: 14px; font-weight: 600; }
+.toggle-row input { width: 20px; height: 20px; accent-color: var(--ink); }
+.preg-rules { margin: 0; display: grid; gap: 10px; }
+.preg-rules div { font-size: 13px; line-height: 1.45; }
+.preg-rules dt { font-weight: 800; }
+.preg-rules dd { margin: 2px 0 0; color: var(--ink-2); }
+.preg-sources { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+.preg-sources a { color: var(--accent); }
+.preg-off { margin-top: 16px; width: 100%; padding: 12px; border-radius: 12px; background: var(--paper-2); font-weight: 700; }

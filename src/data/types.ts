@@ -17,6 +17,7 @@ export type Unit = {
   w: number[] | null; // Wassertemperatur °C (null = kein Meer in der Nähe)
   aa: 0 | 1 | 2; // Auswärtiges Amt: 0 keine, 1 Teilreisewarnung, 2 Reisewarnung
   src: [string, number] | null;
+  pg: [0 | 1 | 2, ("ma" | "mp" | "yf" | "zk" | "z6" | "al")[]]; // Schwangerschaft: Stufe und Gründe
   ct: "EU" | "AF" | "AS" | "NA" | "SA" | "OC" | "AN" | null; // Kontinent
   tr?: Partial<Record<"beach" | "city" | "hike" | "round" | "kite" | "bike", number>>; // touristische Relevanz 1..3 je Profil // Messstation (Name, Entfernung km), sonst Modell (NASA POWER)
 };
